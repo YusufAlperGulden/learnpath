@@ -39,7 +39,7 @@ def test_stateless_question_delivery_hides_answers_and_writes_zero_draft_rows(
     assert res.status_code == 200
     body = res.json()
     assert body["test_type"] == "DIAGNOSTIC"
-    assert len(body["questions"]) == 12  # 2 stratified questions across 6 topics
+    assert len(body["questions"]) == 36  # 2 stratified questions across 18 topics
 
     # Strict FR03 check: answer key & explanation must NEVER appear before submission
     raw_text = res.text
@@ -188,8 +188,8 @@ def test_atomic_submit_skipped_answers_idempotency_mid_exam_edit_and_latency_bud
 
     assert submit_res.status_code == 200
     detail = submit_res.json()
-    # 2 correct out of 12 = 16.67%
-    assert detail["overall_score_percent"] == 16.67
+    # 2 correct out of 36 = 5.56%
+    assert detail["overall_score_percent"] == 5.56
     assert any(a["is_skipped"] and a["selected_option"] is None for a in detail["answers"])
     assert all("explanation" in a and a["explanation"] for a in detail["answers"])
 
@@ -201,7 +201,7 @@ def test_atomic_submit_skipped_answers_idempotency_mid_exam_edit_and_latency_bud
             else Answer.selected_option.is_(None)
         )
     ).all()
-    assert len(skipped_db_rows) == 9
+    assert len(skipped_db_rows) == 33
     assert all(row.is_correct is False for row in skipped_db_rows)
 
     # Idempotency check: submitting the exact same payload twice does NOT duplicate TestAttempt
@@ -286,3 +286,89 @@ def test_format_relaxation_fallback_when_preferred_format_unavailable(
     assert all(item["language"] == "tr" for item in rec_body["items"])
     assert all(item["format_fallback_used"] is True for item in rec_body["items"])
     assert all("format relaxation" in item["rationale"] for item in rec_body["items"])
+
+
+def test_multidisciplinary_track_diagnostics_and_goal_recommendations(
+    client: TestClient,  # noqa: F811
+    db_session: Session,  # noqa: F811
+) -> None:
+    seed_database(db_session)
+    student_headers = _auth_headers_for_email(
+        db_session, "student@learnpath.local", UserRole.STUDENT
+    )
+
+    expected_counts = {
+        "python": 12,
+        "networks": 6,
+        "matlab": 6,
+        "italian": 6,
+        "systems": 6,
+    }
+    for track_key, expected_len in expected_counts.items():
+        res = client.get(
+            f"/api/v1/assessments/questions?test_type=DIAGNOSTIC&track={track_key}",
+            headers=student_headers,
+        )
+        assert res.status_code == 200
+        pkt = res.json()
+        assert len(pkt["questions"]) == expected_len
+
+    bad_track = client.get(
+        "/api/v1/assessments/questions?test_type=DIAGNOSTIC&track=nonexistent",
+        headers=student_headers,
+    )
+    assert bad_track.status_code == 422
+
+    # Switch student goal to Computer Networks, submit a 6-question Networks diagnostic, and verify
+    # recommendations prioritize unlocked Computer Networks resources
+    prof = client.put(
+        "/api/v1/profile",
+        headers=student_headers,
+        json={
+            "display_name": "Network Engineer",
+            "learning_goal": "COMPUTER_NETWORKS",
+            "experience_level": "INTERMEDIATE",
+            "preferred_formats": ["VIDEO", "EXERCISE"],
+            "preferred_language": "en",
+        },
+    )
+    assert prof.status_code == 200
+
+    net_pkt = client.get(
+        "/api/v1/assessments/questions?test_type=DIAGNOSTIC&track=networks",
+        headers=student_headers,
+    ).json()
+    q_models = {
+        str(q.question_id): q
+        for q in db_session.scalars(select(Question)).all()
+    }
+    osi_topic = db_session.scalar(select(Topic).where(Topic.slug == "net-osi-tcpip"))
+    ip_topic = db_session.scalar(select(Topic).where(Topic.slug == "net-ip-routing"))
+    assert osi_topic and ip_topic
+
+    net_answers = []
+    for q in net_pkt["questions"]:
+        model = q_models[q["question_id"]]
+        choice = model.correct_option if model.topic_id == osi_topic.topic_id else None
+        net_answers.append({"question_id": q["question_id"], "selected_option": choice})
+
+    sub = client.post(
+        "/api/v1/assessments/submit",
+        headers=student_headers,
+        json={
+            "attempt_id": net_pkt["attempt_id"],
+            "test_session_token": net_pkt["test_session_token"],
+            "answers": net_answers,
+        },
+    )
+    assert sub.status_code == 200
+    assert len(sub.json()["topic_scores"]) == 3
+
+    cbf_recs = client.get(
+        "/api/v1/recommendations?strategy=cbf&limit=5",
+        headers=student_headers,
+    )
+    assert cbf_recs.status_code == 200
+    rec_items = cbf_recs.json()["items"]
+    assert len(rec_items) == 5
+    assert any(it["topic_id"] == str(ip_topic.topic_id) for it in rec_items)

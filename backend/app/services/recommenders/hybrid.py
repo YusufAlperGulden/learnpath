@@ -107,8 +107,13 @@ class HybridRecommender(BaseRecommender):
                     f"predicted peer rating from {cf_pred.neighbor_count} similar learners."
                 )
             else:
-                # Item lacks neighbor ratings -> fall back to CBF score without 0-rating penalty
-                blended = round(cbf_val, 6) if self.cbf_weight > 0.0 else 0.0
+                # Item lacks neighbor ratings -> use neutral 0.50 CF prior (3.0/5) without zero-penalty
+                neutral_cf_prior = 0.50
+                blended = (
+                    round(self.cbf_weight * cbf_val + cf_weight * neutral_cf_prior, 6)
+                    if self.cbf_weight > 0.0
+                    else 0.0
+                )
                 rationale = self.cbf.build_cbf_rationale(
                     cand,
                     context,

@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "LearnPath API"
-    APP_VERSION: str = "2.0.0"
+    APP_VERSION: str = "2.3.0"
     API_V1_PREFIX: str = "/api/v1"
     DEBUG: bool = False
 

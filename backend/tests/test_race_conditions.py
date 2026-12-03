@@ -74,6 +74,27 @@ def test_idempotent_seed_short_circuits_without_rehashing(
     assert second.cohort_students == 48
     assert second.total_feedback_rows == first.total_feedback_rows
 
+    # Simulate an existing legacy 4-archetype Python-only DB on Render upgrading in-place:
+    # must upgrade cohort profiles/ratings to 8 multi-discipline archetypes WITHOUT Argon2 rehashing!
+    from sqlalchemy import update
+
+    from app.models.user import StudentProfile
+
+    db_session.execute(
+        update(StudentProfile).values(learning_goal="PYTHON_FUNDAMENTALS")
+    )
+    db_session.commit()
+
+    upgraded = seed_inter_mod.seed_interaction_cohort(db_session)
+    assert upgraded.cohort_students == 48
+    assert upgraded.total_feedback_rows == first.total_feedback_rows
+    net_cnt = db_session.scalar(
+        select(func.count())
+        .select_from(StudentProfile)
+        .where(StudentProfile.learning_goal == "COMPUTER_NETWORKS")
+    )
+    assert net_cnt == 6
+
 
 def test_cbf_unseen_candidate_scoring_does_not_mutate_shared_matrix() -> None:
     from uuid import uuid4

@@ -26,6 +26,7 @@ import { apiClient } from '../../api/client';
 import { studentApi } from '../../api/student';
 import { AppLayout } from '../../components/layout/AppLayout';
 import { Badge, Card, InlineCodeText, ProgressBar, cn } from '../../components/ui';
+import { describeGoalHeadline } from '../../utils/tracks';
 import type { ContentType, StudentProfile } from '../../types/api';
 
 function FormatIcon({ type, className }: { type: ContentType; className?: string }) {
@@ -192,12 +193,12 @@ export function DashboardPage() {
                 Made for your next step
               </p>
               <h3 className="mt-1 text-lg font-bold leading-snug text-slate-900 sm:text-xl">
-                Your future in Python starts here.
+                {describeGoalHeadline(profile?.learning_goal)}
               </h3>
               <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
                 {nextTopic
                   ? `Up next in your DAG curriculum: ${nextTopic.display_order}. ${nextTopic.name}.`
-                  : 'Explore your prerequisite-aware Python roadmap and keep building momentum.'}
+                  : 'Explore your prerequisite-aware multi-discipline roadmap across Python, Computer Networks, MATLAB, Italian, and Systems.'}
               </p>
               <div className="mt-4 flex flex-wrap items-center gap-2.5">
                 <Link

@@ -321,7 +321,7 @@ export function AppLayout({
                 <span>A little every day.</span>
               </div>
               <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                Big things ahead. Follow your prerequisite-aware Python path.
+                Big things ahead. Follow your prerequisite-aware learning path.
               </p>
               <Link
                 to="/roadmap"
@@ -413,7 +413,7 @@ export function AppLayout({
                       autoCorrect="off"
                       autoCapitalize="none"
                       spellCheck={false}
-                      placeholder="Explore Python resources..."
+                      placeholder="Explore learning resources..."
                       className="h-9 w-56 rounded-full border border-[#dce6df] bg-[#f6f9f7] pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white"
                     />
                   </form>

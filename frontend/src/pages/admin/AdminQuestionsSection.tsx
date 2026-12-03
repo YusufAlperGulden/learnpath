@@ -390,7 +390,11 @@ export function AdminQuestionsSection({
               </p>
 
               {q.code_snippet ? (
-                <CodeSnippetBlock code={q.code_snippet} className="mt-3" />
+                <CodeSnippetBlock
+                  code={q.code_snippet}
+                  topicName={q.topic_name ?? undefined}
+                  className="mt-3"
+                />
               ) : null}
 
               <div className="mt-3 grid gap-2 sm:grid-cols-2">

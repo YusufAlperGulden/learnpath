@@ -1,8 +1,13 @@
-"""Curated Python curriculum seed catalog: 6 DAG topics, 54 resources, and 42 questions."""
+"""Curated multi-disciplinary curriculum seed catalog: 18 DAG topics, 138 resources, 114 questions."""
 
 from typing import TypedDict
 
 from app.core.enums import AnswerOption, ContentType, DifficultyLevel, SupportedLanguage
+from scripts.multi_domain_seed_catalog import (
+    EXTRA_QUESTIONS_DATA,
+    EXTRA_TOPICS_DATA,
+    build_extra_resources,
+)
 
 
 class TopicSeed(TypedDict):
@@ -98,6 +103,7 @@ TOPICS_DATA: list[TopicSeed] = [
         "display_order": 6,
         "prereqs": ["loops", "functions"],
     },
+    *EXTRA_TOPICS_DATA,
 ]
 
 
@@ -1332,5 +1338,5 @@ def _build_questions() -> list[QuestionSeed]:
     ]
 
 
-RESOURCES_DATA: list[ResourceSeed] = _build_resources()
-QUESTIONS_DATA: list[QuestionSeed] = _build_questions()
+RESOURCES_DATA: list[ResourceSeed] = [*_build_resources(), *build_extra_resources()]
+QUESTIONS_DATA: list[QuestionSeed] = [*_build_questions(), *EXTRA_QUESTIONS_DATA]
