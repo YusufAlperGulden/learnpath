@@ -52,12 +52,51 @@ jobs:
   docker-production-image:
     name: Production Dockerfile Build & Smoke Check
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: learnpath
+          POSTGRES_PASSWORD: learnpath_ci_pass
+          POSTGRES_DB: learnpath_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Seed legacy 6-topic PostgreSQL 18 state from 33bacd8
+        run: |
+          git worktree add /tmp/legacy 33bacd8
+          python3 -m venv /tmp/legacy-venv
+          /tmp/legacy-venv/bin/pip install -q -r /tmp/legacy/backend/requirements.txt
+          cd /tmp/legacy/backend
+          DATABASE_URL="postgresql://learnpath:learnpath_ci_pass@127.0.0.1:5432/learnpath_db" /tmp/legacy-venv/bin/alembic upgrade head
+          DATABASE_URL="postgresql://learnpath:learnpath_ci_pass@127.0.0.1:5432/learnpath_db" /tmp/legacy-venv/bin/python -m scripts.seed_interactions
       - name: Build unified production Docker image
         run: docker build -f Dockerfile -t learnpath:ci .
-      - name: Smoke-test container startup & seed upgrade
+      - name: Smoke-test start_server.py in-place upgrade & health check against PostgreSQL 18
         run: |
-          docker run --rm -e DATABASE_URL=sqlite:////tmp/smoke.db -e JWT_SECRET_KEY=ci-smoke-secret-key-minimum-32-chars python:3.13-slim true
-          docker run --rm -e DATABASE_URL=sqlite:////tmp/smoke.db -e JWT_SECRET_KEY=ci-smoke-secret-key-minimum-32-chars learnpath:ci python -c "import app.models; from app.core.database import Base, engine, SessionLocal; from scripts.seed_interactions import seed_interaction_cohort; Base.metadata.create_all(bind=engine); s = SessionLocal(); print(seed_interaction_cohort(s)); s.close()"
+          docker run -d --name lp-smoke --network host \
+            -e PORT=8000 \
+            -e DATABASE_URL="postgresql://learnpath:learnpath_ci_pass@127.0.0.1:5432/learnpath_db" \
+            -e JWT_SECRET_KEY="ci-smoke-secret-key-minimum-32-chars" \
+            -e SEED_INTERACTION_COHORT="true" \
+            learnpath:ci
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8000/api/v1/health | grep -q "2.3.0"; then
+              echo "Health 2.3.0 OK"
+              docker logs lp-smoke
+              docker rm -f lp-smoke
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs lp-smoke
+          exit 1
 
