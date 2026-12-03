@@ -48,3 +48,16 @@ jobs:
         run: npm ci
       - name: Typecheck and build production bundle
         run: npm run build
+
+  docker-production-image:
+    name: Production Dockerfile Build & Smoke Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unified production Docker image
+        run: docker build -f Dockerfile -t learnpath:ci .
+      - name: Smoke-test container startup & seed upgrade
+        run: |
+          docker run --rm -e DATABASE_URL=sqlite:////tmp/smoke.db -e JWT_SECRET_KEY=ci-smoke-secret-key-minimum-32-chars python:3.13-slim true
+          docker run --rm -e DATABASE_URL=sqlite:////tmp/smoke.db -e JWT_SECRET_KEY=ci-smoke-secret-key-minimum-32-chars learnpath:ci python -c "import app.models; from app.core.database import Base, engine, SessionLocal; from scripts.seed_interactions import seed_interaction_cohort; Base.metadata.create_all(bind=engine); s = SessionLocal(); print(seed_interaction_cohort(s)); s.close()"
+
