@@ -23,6 +23,10 @@ import type {
 
 const GOAL_CHOICES = [
   {
+    value: 'DOGUS_COMPUTER_ENGINEERING',
+    label: 'Doğuş University · Computer Engineering (English) courses',
+  },
+  {
     value: 'PYTHON_FUNDAMENTALS',
     label: 'Python Programming — Core syntax, control flow & data structures',
   },

@@ -1,45 +1,26 @@
-"""Curated multi-disciplinary curriculum seed catalog: 18 DAG topics, 138 resources, 114 questions."""
-
-from typing import TypedDict
+"""Curated multi-disciplinary and Doğuş University curriculum seed catalog."""
 
 from app.core.enums import AnswerOption, ContentType, DifficultyLevel, SupportedLanguage
+from scripts.dogus.catalog import (
+    DOGUS_QUESTIONS_DATA,
+    DOGUS_RESOURCES_DATA,
+    DOGUS_TOPICS_DATA,
+)
 from scripts.multi_domain_seed_catalog import (
     EXTRA_QUESTIONS_DATA,
     EXTRA_TOPICS_DATA,
     build_extra_resources,
 )
+from scripts.seed_types import QuestionSeed, ResourceSeed, TopicSeed
 
-
-class TopicSeed(TypedDict):
-    slug: str
-    name: str
-    description: str
-    display_order: int
-    prereqs: list[str]
-
-
-class ResourceSeed(TypedDict):
-    topic_slug: str
-    title: str
-    description: str
-    external_url: str
-    content_type: ContentType
-    difficulty: DifficultyLevel
-    language: SupportedLanguage
-    estimated_minutes: int
-
-
-class QuestionSeed(TypedDict):
-    topic_slug: str
-    question_text: str
-    code_snippet: str | None
-    option_a: str
-    option_b: str
-    option_c: str
-    option_d: str
-    correct_option: AnswerOption
-    explanation: str
-    difficulty: DifficultyLevel
+__all__ = [
+    "QUESTIONS_DATA",
+    "RESOURCES_DATA",
+    "TOPICS_DATA",
+    "QuestionSeed",
+    "ResourceSeed",
+    "TopicSeed",
+]
 
 
 TOPICS_DATA: list[TopicSeed] = [
@@ -104,6 +85,7 @@ TOPICS_DATA: list[TopicSeed] = [
         "prereqs": ["loops", "functions"],
     },
     *EXTRA_TOPICS_DATA,
+    *DOGUS_TOPICS_DATA,
 ]
 
 
@@ -1338,5 +1320,13 @@ def _build_questions() -> list[QuestionSeed]:
     ]
 
 
-RESOURCES_DATA: list[ResourceSeed] = [*_build_resources(), *build_extra_resources()]
-QUESTIONS_DATA: list[QuestionSeed] = [*_build_questions(), *EXTRA_QUESTIONS_DATA]
+RESOURCES_DATA: list[ResourceSeed] = [
+    *_build_resources(),
+    *build_extra_resources(),
+    *DOGUS_RESOURCES_DATA,
+]
+QUESTIONS_DATA: list[QuestionSeed] = [
+    *_build_questions(),
+    *EXTRA_QUESTIONS_DATA,
+    *DOGUS_QUESTIONS_DATA,
+]

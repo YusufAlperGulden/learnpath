@@ -47,6 +47,7 @@ from app.services.recommenders import (
     RuleBasedRecommender,
     StudentRecommendationContext,
 )
+from scripts.dogus.course_registry import program_track
 
 logger = get_logger("recommendations")
 
@@ -104,6 +105,7 @@ def _get_or_fit_cached_cbf(db: Session) -> ContentBasedRecommender:
             difficulty=DifficultyLevel(r.difficulty),
             language=SupportedLanguage(r.language),
             estimated_minutes=r.estimated_minutes,
+            topic_slug=r.topic.slug if r.topic else "",
         )
         for r in active_rows
     ]
@@ -238,6 +240,7 @@ def _find_unlocked_unmet_ancestors(
 def _resolve_priority_topics(
     path: LearningPathResponse,
     target_topic_id: UUID | None,
+    learning_goal: str = "",
 ) -> tuple[list[LearningPathNode], bool, str | None]:
     nodes_by_id = {n.topic_id: n for n in path.nodes}
 
@@ -253,6 +256,12 @@ def _resolve_priority_topics(
             return prereq_nodes, True, "prerequisite_not_mastered"
         return [target], False, None
 
+    dogus_slugs = (
+        set(program_track())
+        if learning_goal.strip().upper() == "DOGUS_COMPUTER_ENGINEERING"
+        else set()
+    )
+
     unlocked_needs_practice = sorted(
         [
             n
@@ -261,6 +270,7 @@ def _resolve_priority_topics(
         ],
         key=lambda n: (
             n.latest_score_percent if n.latest_score_percent is not None else 0.0,
+            0 if dogus_slugs and n.slug in dogus_slugs else 1,
             n.display_order,
         ),
     )
@@ -270,7 +280,10 @@ def _resolve_priority_topics(
             for n in path.nodes
             if not n.is_locked and n.mastery_status == MasteryStatus.UNKNOWN
         ],
-        key=lambda n: n.display_order,
+        key=lambda n: (
+            0 if dogus_slugs and n.slug in dogus_slugs else 1,
+            n.display_order,
+        ),
     )
 
     combined = (unlocked_needs_practice + unlocked_unknown)[:MAX_PRIORITY_TOPICS]
@@ -281,6 +294,7 @@ def _resolve_priority_topics(
         [n for n in path.nodes if not n.is_locked],
         key=lambda n: (
             n.latest_score_percent if n.latest_score_percent is not None else 100.0,
+            0 if dogus_slugs and n.slug in dogus_slugs else 1,
             n.display_order,
         ),
     )
@@ -332,6 +346,7 @@ def generate_student_recommendations(
     priority_nodes, fallback_applied, fallback_reason = _resolve_priority_topics(
         path,
         target_topic_id=target_topic_id,
+        learning_goal=learning_goal,
     )
 
     priority_summaries = [
@@ -399,6 +414,7 @@ def generate_student_recommendations(
             difficulty=DifficultyLevel(res.difficulty),
             language=SupportedLanguage(res.language),
             estimated_minutes=res.estimated_minutes,
+            topic_slug=node_by_id[res.topic_id].slug,
         )
         for res in raw_resources
     ]

@@ -13,6 +13,7 @@ from app.services.recommenders.base import (
     RankedCandidate,
     StudentRecommendationContext,
 )
+from scripts.dogus.course_registry import program_track
 
 _FORMAT_LABELS: dict[ContentType, str] = {
     ContentType.VIDEO: "Video",
@@ -30,6 +31,30 @@ _GOAL_KEYWORDS: dict[str, tuple[str, ...]] = {
     "MATLAB_ENGINEERING": ("matlab", "matrix", "vector", "meshgrid", "plot", "fft", "ode45", "fzero"),
     "ITALIAN_LANGUAGE": ("italian", "pronunciation", "greeting", "essere", "avere", "vorrei", "italiano"),
     "SYSTEMS_AND_SQL": ("sql", "join", "index", "linux", "bash", "chmod", "git", "ssh", "csrf", "argon2"),
+    "DOGUS_COMPUTER_ENGINEERING": (
+        "algorithm",
+        "data structure",
+        "complexity",
+        "java",
+        "c++",
+        "object-oriented",
+        "discrete",
+        "logic",
+        "circuit",
+        "architecture",
+        "operating system",
+        "network",
+        "database",
+        "sql",
+        "software",
+        "design pattern",
+        "probability",
+        "linear algebra",
+        "calculus",
+        "differential",
+        "embedded",
+        "microcontroller",
+    ),
 }
 
 
@@ -63,17 +88,25 @@ def _difficulty_alignment_score(
 
 def _goal_alignment_bonus(candidate: CandidateResource, learning_goal: str) -> float:
     normalized_goal = learning_goal.strip().upper()
+    track_bonus = 0.0
+    if (
+        normalized_goal == "DOGUS_COMPUTER_ENGINEERING"
+        and candidate.topic_slug
+        and candidate.topic_slug in set(program_track())
+    ):
+        track_bonus = 3.0
+
     keywords = _GOAL_KEYWORDS.get(normalized_goal)
     if not keywords:
         raw_tokens = [tok.lower() for tok in learning_goal.replace("_", " ").split() if len(tok) >= 3]
         keywords = tuple(raw_tokens)
 
     if not keywords:
-        return 0.0
+        return track_bonus
 
-    haystack = f"{candidate.title} {candidate.description}".lower()
+    haystack = f"{candidate.title} {candidate.topic_name} {candidate.description}".lower()
     hits = sum(1 for kw in keywords if kw in haystack)
-    return min(hits * 1.5, 4.5)
+    return min(track_bonus + hits * 1.5, 4.5)
 
 
 def _build_rule_rationale(

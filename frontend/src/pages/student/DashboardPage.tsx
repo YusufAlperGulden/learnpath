@@ -26,7 +26,7 @@ import { apiClient } from '../../api/client';
 import { studentApi } from '../../api/student';
 import { AppLayout } from '../../components/layout/AppLayout';
 import { Badge, Card, InlineCodeText, ProgressBar, cn } from '../../components/ui';
-import { describeGoalHeadline } from '../../utils/tracks';
+import { describeGoalHeadline, getCourseCodesForSlug } from '../../utils/tracks';
 import type { ContentType, StudentProfile } from '../../types/api';
 
 function FormatIcon({ type, className }: { type: ContentType; className?: string }) {
@@ -113,6 +113,10 @@ export function DashboardPage() {
   });
 
   const nodes = pathData?.nodes ?? [];
+  const slugByTopicId = useMemo(
+    () => new Map(nodes.map((n) => [n.topic_id, n.slug])),
+    [nodes],
+  );
   const totalTopics = Math.max(nodes.length, 1);
   const masteredCount = nodes.filter((n) => n.mastery_status === 'MASTERED').length;
   const manualCompletedCount = nodes.filter((n) => n.is_manually_completed).length;
@@ -309,8 +313,13 @@ export function DashboardPage() {
             {nextTopic ? (
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#d6e5dc] bg-[#f2f8f4] p-4">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="info">Priority Topic #{nextTopic.display_order}</Badge>
+                    {getCourseCodesForSlug(nextTopic.slug).map((code) => (
+                      <Badge key={code} tone="success">
+                        {code}
+                      </Badge>
+                    ))}
                     {nextTopic.latest_score_percent !== null ? (
                       <span className="text-xs font-semibold text-amber-800">
                         Score: {nextTopic.latest_score_percent.toFixed(0)}% (70% to master)
@@ -385,9 +394,19 @@ export function DashboardPage() {
                         </div>
 
                         <div className="p-3.5">
-                          <p className="text-[11px] font-semibold text-[#14532d]">
-                            {item.topic_name}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {getCourseCodesForSlug(slugByTopicId.get(item.topic_id)).map((code) => (
+                              <span
+                                key={code}
+                                className="rounded bg-[#e6f2eb] px-1.5 py-0.5 text-[10px] font-bold text-[#14532d]"
+                              >
+                                {code}
+                              </span>
+                            ))}
+                            <p className="text-[11px] font-semibold text-[#14532d]">
+                              {item.topic_name}
+                            </p>
+                          </div>
                           <h4 className="mt-0.5 line-clamp-2 text-sm font-bold leading-snug text-slate-900">
                             <InlineCodeText text={item.title} />
                           </h4>

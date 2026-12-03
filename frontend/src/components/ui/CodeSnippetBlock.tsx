@@ -24,7 +24,47 @@ function resolveSnippetSpec(
   }
 
   const topicLower = (topicName || '').toLowerCase();
-  if (topicLower.includes('italian')) {
+  if (topicLower.includes('come 107') || topicLower.includes('come 108') || topicLower.includes('java')) {
+    return { label: 'Java', prismLanguage: 'clike' };
+  }
+  if (topicLower.includes('come 207') || topicLower.includes('c++')) {
+    return { label: 'C++', prismLanguage: 'cpp' };
+  }
+  if (topicLower.includes('come 226') || topicLower.includes('organization and architecture')) {
+    return { label: 'RISC-V / MIPS Assembly', prismLanguage: 'clike' };
+  }
+  if (topicLower.includes('come 327') || topicLower.includes('microprocessors')) {
+    return { label: 'C · Embedded Systems', prismLanguage: 'c' };
+  }
+  if (topicLower.includes('eee 102') || topicLower.includes('eee 231') || topicLower.includes('logic circuits') || topicLower.includes('digital design')) {
+    return { label: 'Digital Logic & RTL', prismLanguage: 'clike' };
+  }
+  if (topicLower.includes('come 214') || topicLower.includes('programming language concepts')) {
+    return { label: 'BNF & Language Semantics', prismLanguage: 'clike' };
+  }
+  if (topicLower.includes('come 218') || topicLower.includes('data structures')) {
+    return { label: 'Data Structures & Algorithms', prismLanguage: 'cpp' };
+  }
+  if (topicLower.includes('come 211') || topicLower.includes('discrete')) {
+    return { label: 'Discrete Math & Logic', prismLanguage: 'markdown' };
+  }
+  if (
+    topicLower.includes('eee 201') ||
+    topicLower.includes('eee 222') ||
+    topicLower.includes('electrical circuits') ||
+    topicLower.includes('electronic circuits')
+  ) {
+    return { label: 'Circuit & Device Analysis', prismLanguage: 'markdown' };
+  }
+  if (
+    topicLower.includes('math ') ||
+    topicLower.includes('phys ') ||
+    topicLower.includes('stat 208') ||
+    topicLower.includes('probability and statistics')
+  ) {
+    return { label: 'Formula & Mathematical Model', prismLanguage: 'markdown' };
+  }
+  if (topicLower.includes('italian') || topicLower.includes('ita 101') || topicLower.includes('ita 102')) {
     return {
       label: 'Italiano · Dialogue & Grammar',
       prismLanguage: 'markdown',
@@ -34,10 +74,10 @@ function resolveSnippetSpec(
   if (topicLower.includes('matlab')) {
     return { label: 'MATLAB', prismLanguage: 'clike' };
   }
-  if (topicLower.includes('computer networks')) {
+  if (topicLower.includes('computer networks') || topicLower.includes('come 411')) {
     return { label: 'Network Trace / Config', prismLanguage: 'bash' };
   }
-  if (topicLower.includes('relational databases') || topicLower.includes('sql')) {
+  if (topicLower.includes('relational databases') || topicLower.includes('database systems') || topicLower.includes('come 381') || topicLower.includes('sql')) {
     return { label: 'SQL', prismLanguage: 'sql' };
   }
   if (topicLower.includes('linux') || topicLower.includes('git')) {
@@ -48,6 +88,12 @@ function resolveSnippetSpec(
   }
 
   const trimmed = code.trim();
+  if (/\b(public\s+static|System\.out\.print|ArrayList<|class\s+\w+\s*\{)/.test(trimmed)) {
+    return { label: 'Java', prismLanguage: 'clike' };
+  }
+  if (/^#include\s*</m.test(trimmed) || /\b(std::|cout\s*<<|virtual\s+|template\s*<)/.test(trimmed)) {
+    return { label: 'C++', prismLanguage: 'cpp' };
+  }
   if (/^(%|function\s+\[)/.test(trimmed) || /\b(meshgrid|ode45|fzero|linspace)\b/.test(trimmed)) {
     return { label: 'MATLAB', prismLanguage: 'clike' };
   }
