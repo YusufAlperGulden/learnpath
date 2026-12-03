@@ -62,19 +62,34 @@ def bootstrap_database(*, max_db_attempts: int = 20, delay_seconds: float = 2.0)
         _log(f"Schema already at Alembic head ({CURRENT_ALEMBIC_HEAD}); skipping subprocess.")
     else:
         _log("Applying Alembic migrations...")
-        subprocess.run(
-            [sys.executable, "-m", "alembic", "upgrade", "head"],
-            cwd=str(BACKEND_ROOT),
-            check=True,
-        )
+        try:
+            subprocess.run(
+                [sys.executable, "-m", "alembic", "upgrade", "head"],
+                cwd=str(BACKEND_ROOT),
+                check=True,
+            )
+        except subprocess.CalledProcessError as exc:
+            _log(f"Alembic upgrade failed (transient DB wake-up?): {exc}")
+            return False
 
     t0 = time.perf_counter()
-    with SessionLocal() as db:
-        seed_database(db)
-        if os.getenv("SEED_INTERACTION_COHORT", "true").strip().lower() in {"1", "true", "yes"}:
-            seed_interaction_cohort(db)
-    _log(f"Catalog & cohort seed verified in {(time.perf_counter() - t0) * 1000.0:.1f} ms.")
-    return True
+    for seed_attempt in range(1, 4):
+        try:
+            with SessionLocal() as db:
+                seed_database(db)
+                if os.getenv("SEED_INTERACTION_COHORT", "true").strip().lower() in {
+                    "1",
+                    "true",
+                    "yes",
+                }:
+                    seed_interaction_cohort(db)
+            _log(f"Catalog & cohort seed verified in {(time.perf_counter() - t0) * 1000.0:.1f} ms.")
+            return True
+        except (OperationalError, SQLAlchemyError) as exc:
+            _log(f"Seed attempt {seed_attempt}/3 encountered DB error: {exc}")
+            time.sleep(delay_seconds)
+
+    return False
 
 
 def main() -> None:
