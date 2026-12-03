@@ -25,12 +25,15 @@ export const studentApi = {
   getAssessmentQuestions: async (
     testType: TestType,
     targetTopicId?: string | null,
+    track?: string | null,
   ): Promise<AssessmentQuestionsResponse> =>
     (
       await apiClient.get<AssessmentQuestionsResponse>('/assessments/questions', {
         params: {
           test_type: testType,
           target_topic_id: testType === 'TOPIC_QUIZ' ? targetTopicId || undefined : undefined,
+          track:
+            testType === 'DIAGNOSTIC' && track && track !== 'all' ? track : undefined,
         },
       })
     ).data,

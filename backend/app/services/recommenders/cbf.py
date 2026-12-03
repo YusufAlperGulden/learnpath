@@ -34,6 +34,22 @@ _GOAL_QUERY_EXPANSION: dict[str, str] = {
     "AUTOMATION": "automation scripting stream logs workflow state files iterators",
     "ALGORITHMS_PREP": "algorithms complexity recursion iteration data structures problem solving",
     "PYTHON_FUNDAMENTALS": "beginner python fundamentals visual step by step core basics practice",
+    "COMPUTER_NETWORKS": (
+        "computer networks osi tcp ip ethernet arp vlan ipv4 ipv6 cidr vlsm subnetting "
+        "routing ospf bgp nat dns tls wireshark firewall"
+    ),
+    "MATLAB_ENGINEERING": (
+        "matlab matrix arrays vectorization colon logical indexing meshgrid surf fft "
+        "plotting ode45 fzero numerical scientific computing"
+    ),
+    "ITALIAN_LANGUAGE": (
+        "italian pronunciation greetings buongiorno cortesia gender articles essere avere "
+        "present tense vorrei cafe restaurant travel conversation"
+    ),
+    "SYSTEMS_AND_SQL": (
+        "sql relational join group by window indexing acid linux bash pipes chmod ssh "
+        "git branching cybersecurity argon2 bola csrf"
+    ),
 }
 
 
@@ -147,13 +163,21 @@ class ContentBasedRecommender(BaseRecommender):
             parts.extend([goal_terms, format_terms])
 
         if self.use_assessment_features:
-            study_topics = {
+            weak_topics = {
+                c.topic_name
+                for c in candidates
+                if context.topic_mastery.get(c.topic_id, MasteryStatus.UNKNOWN)
+                == MasteryStatus.NEEDS_PRACTICE
+            }
+            study_topics = weak_topics or {
                 c.topic_name
                 for c in candidates
                 if context.topic_mastery.get(c.topic_id, MasteryStatus.UNKNOWN)
                 != MasteryStatus.MASTERED
             }
             topic_names = " ".join(sorted(study_topics or {c.topic_name for c in candidates}))
+            if weak_topics:
+                topic_names = f"{topic_names} {topic_names}"
         else:
             topic_names = " ".join(sorted({c.topic_name for c in candidates}))
         parts.append(topic_names)

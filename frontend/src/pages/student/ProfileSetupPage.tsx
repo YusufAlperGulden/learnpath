@@ -13,6 +13,7 @@ import {
   type RadioCardOption,
 } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
+import { inferDefaultTrackFromGoal } from '../../utils/tracks';
 import type {
   ContentType,
   ExperienceLevel,
@@ -23,7 +24,23 @@ import type {
 const GOAL_CHOICES = [
   {
     value: 'PYTHON_FUNDAMENTALS',
-    label: 'Python Fundamentals — Core syntax, control flow & functions',
+    label: 'Python Programming — Core syntax, control flow & data structures',
+  },
+  {
+    value: 'COMPUTER_NETWORKS',
+    label: 'Computer Networks Engineering — OSI/TCP-IP, subnetting, routing & TLS',
+  },
+  {
+    value: 'MATLAB_ENGINEERING',
+    label: 'MATLAB & Numerical Computing — Matrices, 2D/3D plotting, FFT & ODEs',
+  },
+  {
+    value: 'ITALIAN_LANGUAGE',
+    label: 'Introduction to Italian (A1–A2) — Pronunciation, grammar & conversation',
+  },
+  {
+    value: 'SYSTEMS_AND_SQL',
+    label: 'SQL, Linux CLI & Applied Cybersecurity',
   },
   {
     value: 'DATA_SCIENCE',
@@ -47,17 +64,17 @@ const EXPERIENCE_OPTIONS: RadioCardOption<ExperienceLevel>[] = [
   {
     value: 'BEGINNER',
     label: 'Beginner',
-    description: 'New to coding or writing first Python scripts.',
+    description: 'Starting fresh in your chosen engineering, computing, or language track.',
   },
   {
     value: 'INTERMEDIATE',
     label: 'Intermediate',
-    description: 'Comfortable with basics; strengthening structures.',
+    description: 'Comfortable with fundamentals; ready to strengthen core concepts.',
   },
   {
     value: 'ADVANCED',
     label: 'Advanced',
-    description: 'Experienced coder targeting specific Python gaps.',
+    description: 'Experienced learner targeting deeper diagnostics and advanced labs.',
   },
 ];
 
@@ -99,7 +116,7 @@ export function ProfileSetupPage() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    document.title = 'Set Up Your Python Learning Profile | LearnPath';
+    document.title = 'Set Up Your Learning Profile | LearnPath';
     if (!user?.has_profile) {
       return;
     }
@@ -141,7 +158,16 @@ export function ProfileSetupPage() {
         queryClient.invalidateQueries({ queryKey: ['profile'] }),
         queryClient.invalidateQueries({ queryKey: ['recommendations'] }),
       ]);
-      navigate(nextDestination);
+      if (nextDestination === '/assessment') {
+        const defaultTrack = inferDefaultTrackFromGoal(learningGoal);
+        navigate(
+          defaultTrack && defaultTrack !== 'all'
+            ? `/assessment?track=${defaultTrack}`
+            : '/assessment',
+        );
+      } else {
+        navigate(nextDestination);
+      }
     } catch {
       setStatusBanner('Could not save profile preferences. Please check your inputs and retry.');
     } finally {
@@ -156,7 +182,7 @@ export function ProfileSetupPage() {
       variant="focused"
       hidePageHeader
       customH1
-      pageTitle="Set Up Your Python Learning Profile"
+      pageTitle="Set Up Your Learning Profile"
     >
       {/* 3-Step Onboarding Stepper (Figma Screen 3) */}
       <nav aria-label="Onboarding progress" className="mx-auto mb-8 max-w-xl">
@@ -194,10 +220,11 @@ export function ProfileSetupPage() {
             tabIndex={-1}
             className="mt-1 text-xl font-bold tracking-tight text-slate-900 outline-none sm:text-2xl"
           >
-            Set Up Your Python Learning Profile
+            Set Up Your Learning Profile
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Personalize your placement test difficulty, prerequisite roadmap, and study formats.
+            Choose your focus across Python, Computer Networks, MATLAB, Italian, or Systems &amp;
+            Cybersecurity to personalize diagnostics and recommendations.
           </p>
         </div>
 

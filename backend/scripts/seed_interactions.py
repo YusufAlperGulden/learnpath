@@ -1,7 +1,7 @@
 """Deterministic, documented cohort interaction generator for offline recommender experiments.
 
-Creates 48 Python learner accounts across 4 documented archetypes (including explicit cold-start
-learners) with realistic TopicProgress states and ~750 chronological 1–5 resource ratings.
+Creates 48 multi-disciplinary learner accounts across 8 documented archetypes (including explicit
+cold-start learners) with realistic TopicProgress states and chronological 1–5 resource ratings.
 """
 
 import random
@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
@@ -92,6 +92,50 @@ ARCHETYPES: tuple[ArchetypeSpec, ...] = (
         weak_score=58.0,
         preferred_keywords=("itertools", "complexity", "collections", "decorators", "bitwise", "lab"),
     ),
+    ArchetypeSpec(
+        code="networks_engineer",
+        goal="COMPUTER_NETWORKS",
+        experience=ExperienceLevel.INTERMEDIATE,
+        formats=(ContentType.VIDEO, ContentType.EXERCISE),
+        language=SupportedLanguage.EN,
+        mastered_slugs=("net-osi-tcpip", "net-ip-routing"),
+        weak_slug="net-transport-security",
+        weak_score=54.0,
+        preferred_keywords=("tcp", "wireshark", "dns", "tls", "subnet", "routing", "ospf"),
+    ),
+    ArchetypeSpec(
+        code="matlab_modeler",
+        goal="MATLAB_ENGINEERING",
+        experience=ExperienceLevel.INTERMEDIATE,
+        formats=(ContentType.ARTICLE, ContentType.EXERCISE),
+        language=SupportedLanguage.EN,
+        mastered_slugs=("matlab-matrices", "matlab-plotting"),
+        weak_slug="matlab-numerical",
+        weak_score=50.0,
+        preferred_keywords=("matlab", "matrix", "meshgrid", "fft", "ode45", "fzero", "numerical"),
+    ),
+    ArchetypeSpec(
+        code="italian_beginner",
+        goal="ITALIAN_LANGUAGE",
+        experience=ExperienceLevel.BEGINNER,
+        formats=(ContentType.VIDEO, ContentType.EXERCISE),
+        language=SupportedLanguage.EN,
+        mastered_slugs=("italian-greetings", "italian-grammar"),
+        weak_slug="italian-conversation",
+        weak_score=48.0,
+        preferred_keywords=("italian", "pronunciation", "essere", "avere", "vorrei", "dialogue"),
+    ),
+    ArchetypeSpec(
+        code="systems_security",
+        goal="SYSTEMS_AND_SQL",
+        experience=ExperienceLevel.ADVANCED,
+        formats=(ContentType.ARTICLE, ContentType.EXERCISE),
+        language=SupportedLanguage.EN,
+        mastered_slugs=("net-osi-tcpip", "sql-relational", "git-linux-cli"),
+        weak_slug="cyber-network-defense",
+        weak_score=56.0,
+        preferred_keywords=("sql", "linux", "git", "argon2", "bola", "csrf", "ssh", "hardening"),
+    ),
 )
 
 
@@ -160,21 +204,48 @@ def seed_interaction_cohort(db: Session, *, seed: int = COHORT_RANDOM_SEED) -> C
     """Populates 48 cohort learners and chronological ratings idempotently."""
     seed_database(db)
 
-    existing_cohort_cnt = (
-        db.scalar(
-            select(func.count())
-            .select_from(User)
-            .where(User.email.like("cohort-%@learnpath.local"))
-        )
-        or 0
+    cohort_user_ids = list(
+        db.scalars(
+            select(User.user_id).where(User.email.like("cohort-%@learnpath.local"))
+        ).all()
     )
+    existing_cohort_cnt = len(cohort_user_ids)
     existing_fb_cnt = db.scalar(select(func.count()).select_from(Feedback)) or 0
-    if existing_cohort_cnt >= COHORT_STUDENT_COUNT and existing_fb_cnt >= 600:
+    has_multidiscipline_cohort = (
+        (
+            db.scalar(
+                select(func.count())
+                .select_from(StudentProfile)
+                .where(
+                    StudentProfile.student_id.in_(cohort_user_ids),
+                    StudentProfile.learning_goal == "COMPUTER_NETWORKS",
+                )
+            )
+            or 0
+        )
+        > 0
+        if cohort_user_ids
+        else False
+    )
+    if (
+        existing_cohort_cnt >= COHORT_STUDENT_COUNT
+        and existing_fb_cnt >= 600
+        and has_multidiscipline_cohort
+    ):
         return CohortSeedSummary(
             cohort_students=int(existing_cohort_cnt),
             cold_start_students=8,
             total_feedback_rows=int(existing_fb_cnt),
         )
+
+    if cohort_user_ids and not has_multidiscipline_cohort:
+        logger.info(
+            "Upgrading existing 48 synthetic cohort profiles to 8-archetype multi-discipline cohort."
+        )
+        db.execute(delete(Feedback).where(Feedback.student_id.in_(cohort_user_ids)))
+        db.execute(delete(TopicProgress).where(TopicProgress.student_id.in_(cohort_user_ids)))
+        db.execute(delete(StudentProfile).where(StudentProfile.student_id.in_(cohort_user_ids)))
+        db.flush()
 
     rng = random.Random(seed)
 
@@ -222,6 +293,7 @@ def seed_interaction_cohort(db: Session, *, seed: int = COHORT_RANDOM_SEED) -> C
             db.add(user)
             db.flush()
 
+        if db.get(StudentProfile, user.user_id) is None:
             db.add(
                 StudentProfile(
                     student_id=user.user_id,
@@ -282,13 +354,20 @@ def seed_interaction_cohort(db: Session, *, seed: int = COHORT_RANDOM_SEED) -> C
             mastered_sample = rng.sample(mastered_pool, k=min(1, len(mastered_pool)))
             chosen_late = weak_sample + mastered_sample
         else:
-            # Keep >= 8 unlocked resources unseen after early history so top-5 ranking is non-trivial
-            early_mastered_k = min(9, max(4, len(mastered_pool) - 3))
-            early_weak_k = min(2, len(weak_pool))
-            chosen_early = (
-                rng.sample(mastered_pool, k=early_mastered_k)
-                + rng.sample(weak_pool, k=early_weak_k)
-            )
+            # Ensure strong within-archetype collaborative overlap across 5 warm peers per archetype
+            peer_slot = idx // len(ARCHETYPES)
+            m_n = len(mastered_pool)
+            w_n = len(weak_pool)
+            early_mastered_k = min(9, max(5, m_n - 2)) if m_n >= 5 else m_n
+            early_weak_k = 3 if w_n >= 7 else min(2, w_n)
+            early_mastered = [
+                mastered_pool[(peer_slot + offset) % m_n] for offset in range(early_mastered_k)
+            ]
+            early_weak = [
+                weak_pool[(peer_slot * early_weak_k + offset) % w_n]
+                for offset in range(early_weak_k)
+            ]
+            chosen_early = early_mastered + early_weak
             rng.shuffle(chosen_early)
 
             remaining_weak = [r for r in weak_pool if r not in chosen_early]

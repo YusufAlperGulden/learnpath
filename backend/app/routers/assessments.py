@@ -37,12 +37,14 @@ def get_assessment_questions(
     db: Annotated[Session, Depends(get_db)],
     test_type: Annotated[TestType, Query()] = TestType.DIAGNOSTIC,
     target_topic_id: Annotated[UUID | None, Query()] = None,
+    track: Annotated[str | None, Query(max_length=32)] = None,
 ) -> AssessmentQuestionsResponse:
     return prepare_assessment_questions(
         db,
         student_id=current_student.user_id,
         test_type=test_type,
         target_topic_id=target_topic_id,
+        track=track,
     )
 
 

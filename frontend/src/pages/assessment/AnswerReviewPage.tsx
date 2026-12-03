@@ -69,7 +69,9 @@ function AnswerReviewCard({
         <InlineCodeText text={ans.question_text} />
       </p>
 
-      {ans.code_snippet ? <CodeSnippetBlock code={ans.code_snippet} /> : null}
+      {ans.code_snippet ? (
+        <CodeSnippetBlock code={ans.code_snippet} topicName={ans.topic_name} />
+      ) : null}
 
       <div className="grid gap-2.5 sm:grid-cols-2">
         {options.map(([letter, text]) => {
@@ -171,7 +173,7 @@ export function AnswerReviewPage() {
   );
 
   const contextLabel = attempt
-    ? `Detailed Test Analysis: ${attempt.test_type === 'DIAGNOSTIC' ? 'Python Placement Test' : 'Topic Mastery Quiz'}`
+    ? `Detailed Test Analysis: ${attempt.test_type === 'DIAGNOSTIC' ? 'Diagnostic Placement Test' : 'Topic Mastery Quiz'}`
     : 'Detailed Test Analysis';
 
   return (

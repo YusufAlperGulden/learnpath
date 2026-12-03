@@ -13,8 +13,8 @@ Synchronized across:
 - **Workspace**: `C:\Users\stajyer\.gemini\antigravity\scratch\learnpath`
 - **GitHub Repository**: https://github.com/YusufAlperGulden/learnpath (`develop` = integration branch, `main` = production auto-deployed branch)
 - **Live Cloud Service**: https://learnpath-sfdj.onrender.com (`srv-dc2j89d9fdbs73fru350`)
-- **In-Scope**: Foundational Python curriculum; `STUDENT` and `ADMIN` roles; <3-min profile & format setup; diagnostic & topic assessments; prerequisite-aware DAG study path; 5-method explainable recommendations; dual progress, bookmarks & 1–5 ratings; admin catalog, DAG, and versioned question management.
-- **Strictly Out-of-Scope**: Automated web scraping/video crawling; in-browser Python code execution/compiler; non-Python languages; native mobile binaries/offline app.
+- **In-Scope**: Multi-disciplinary curriculum (Python Programming, Computer Networks Engineering, MATLAB & Numerical Computing, Introduction to Italian, and SQL/Linux/Cybersecurity — 18 DAG topics, 138 curated resources, 114 questions); `STUDENT` and `ADMIN` roles; <3-min profile & format setup; diagnostic (full or track-scoped) & topic assessments; prerequisite-aware DAG study path; 5-method explainable recommendations; dual progress, bookmarks & 1–5 ratings; admin catalog, DAG, and versioned question management.
+- **Strictly Out-of-Scope**: Automated web scraping/video crawling; in-browser code execution/compiler; native mobile binaries/offline app.
 
 | Student ID | Member | Module Ownership |
 | :--- | :--- | :--- |

@@ -1,17 +1,34 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Background, Controls, ReactFlow, type Edge, type Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { BookOpen, GraduationCap, Lock } from 'lucide-react';
+import { BookOpen, Compass, GraduationCap, Lock } from 'lucide-react';
 import { studentApi } from '../../api/student';
 import { AppLayout } from '../../components/layout/AppLayout';
-import { Badge, Card } from '../../components/ui';
+import { Badge, Card, cn } from '../../components/ui';
+import {
+  SUBJECT_TRACKS,
+  getSubjectTrackMeta,
+  inferTrackFromTopic,
+  parseSubjectTrack,
+  type SubjectTrackKey,
+} from '../../utils/tracks';
+
+const TRACK_COLUMN_INDEX: Record<Exclude<SubjectTrackKey, 'all'>, number> = {
+  python: 0,
+  networks: 1,
+  systems: 2,
+  matlab: 3,
+  italian: 4,
+};
 
 export function RoadmapPage() {
   const queryClient = useQueryClient();
   const manualCheckboxId = useId();
   const manualHintId = useId();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTrack = parseSubjectTrack(searchParams.get('track'));
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -34,39 +51,71 @@ export function RoadmapPage() {
     },
   });
 
-  const nodes = data?.nodes ?? [];
+  const allNodes = data?.nodes ?? [];
   const nameById = useMemo(
-    () => new Map(nodes.map((n) => [n.topic_id, n.name])),
-    [nodes],
+    () => new Map(allNodes.map((n) => [n.topic_id, n.name])),
+    [allNodes],
   );
+
+  const filteredNodes = useMemo(() => {
+    if (activeTrack === 'all') return allNodes;
+    return allNodes.filter((n) => inferTrackFromTopic(n.slug || n.name) === activeTrack);
+  }, [allNodes, activeTrack]);
 
   const inspectedNode = useMemo(
     () =>
-      nodes.find((n) => n.topic_id === selectedTopicId) ??
-      nodes.find((n) => n.topic_id === data?.recommended_next_topic_id) ??
-      nodes[0] ??
+      filteredNodes.find((n) => n.topic_id === selectedTopicId) ??
+      filteredNodes.find((n) => n.topic_id === data?.recommended_next_topic_id) ??
+      filteredNodes[0] ??
       null,
-    [nodes, selectedTopicId, data?.recommended_next_topic_id],
+    [filteredNodes, selectedTopicId, data?.recommended_next_topic_id],
   );
 
+  const inspectedTrackKey = inspectedNode
+    ? inferTrackFromTopic(inspectedNode.slug || inspectedNode.name)
+    : 'python';
+  const inspectedTrackMeta = getSubjectTrackMeta(inspectedTrackKey);
+
   const { flowNodes, flowEdges } = useMemo(() => {
-    const flowNodesResult: Node[] = nodes.map((topic, idx) => {
+    const visibleIds = new Set(filteredNodes.map((n) => n.topic_id));
+    const rowCounters: Record<string, number> = {};
+
+    const flowNodesResult: Node[] = filteredNodes.map((topic, idx) => {
       const gateTag = topic.is_locked ? 'LOCKED' : topic.mastery_status;
       const studyTag = topic.is_manually_completed ? ' · Self-Studied ✓' : '';
+      const trackKey = inferTrackFromTopic(topic.slug || topic.name);
+      const trackRow = rowCounters[trackKey] ?? 0;
+      rowCounters[trackKey] = trackRow + 1;
+
+      const position =
+        activeTrack === 'all'
+          ? {
+              x: TRACK_COLUMN_INDEX[trackKey] * 305 + 35,
+              y: trackRow * 135 + 35,
+            }
+          : {
+              x: (idx % 2) * 320 + 45,
+              y: Math.floor(idx / 2) * 145 + 35,
+            };
+
+      const isSelected = inspectedNode?.topic_id === topic.topic_id;
+
       return {
         id: topic.topic_id,
-        position: { x: (idx % 2) * 325 + 45, y: Math.floor(idx / 2) * 145 + 35 },
+        position,
         data: {
           label: `${topic.display_order}. ${topic.name} [${gateTag}${studyTag}]`,
         },
         style: {
           borderRadius: '12px',
           padding: '12px',
-          border: topic.is_locked
-            ? '2px dashed #94a3b8'
-            : topic.mastery_status === 'MASTERED'
-              ? '2px solid #14532d'
-              : '2px solid #4d8b68',
+          border: isSelected
+            ? '3px solid #0f3f22'
+            : topic.is_locked
+              ? '2px dashed #94a3b8'
+              : topic.mastery_status === 'MASTERED'
+                ? '2px solid #14532d'
+                : '2px solid #4d8b68',
           background: topic.is_locked
             ? '#f8fafc'
             : topic.mastery_status === 'MASTERED'
@@ -82,30 +131,80 @@ export function RoadmapPage() {
       };
     });
 
-    const flowEdgesResult: Edge[] = (data?.edges ?? []).map((edge) => ({
-      id: `${edge.prerequisite_topic_id}->${edge.topic_id}`,
-      source: edge.prerequisite_topic_id,
-      target: edge.topic_id,
-      animated: true,
-    }));
+    const flowEdgesResult: Edge[] = (data?.edges ?? [])
+      .filter(
+        (edge) => visibleIds.has(edge.prerequisite_topic_id) && visibleIds.has(edge.topic_id),
+      )
+      .map((edge) => ({
+        id: `${edge.prerequisite_topic_id}->${edge.topic_id}`,
+        source: edge.prerequisite_topic_id,
+        target: edge.topic_id,
+        animated: true,
+      }));
 
     return { flowNodes: flowNodesResult, flowEdges: flowEdgesResult };
-  }, [nodes, data?.edges]);
+  }, [filteredNodes, data?.edges, activeTrack, inspectedNode?.topic_id]);
+
+  const setTrackFilter = (next: SubjectTrackKey) => {
+    setSelectedTopicId(null);
+    setSearchParams(next === 'all' ? {} : { track: next });
+  };
 
   return (
     <AppLayout
-      pageTitle="Python Prerequisite Roadmap"
-      pageSubtitle="Self-study completion tracks your personal study checklist, while exam mastery (>= 70%) unlocks downstream prerequisite topics."
+      pageTitle="Multi-Discipline Prerequisite Roadmap"
+      pageSubtitle="Self-study completion tracks your personal study checklist, while exam mastery (>= 70%) unlocks downstream prerequisite topics across Python, Computer Networks, MATLAB, Italian, and Systems."
     >
-      <div className="mb-4 flex flex-wrap gap-2">
-        <Badge tone="success">MASTERED (&gt;= 70% Exam Gate)</Badge>
-        <Badge tone="warning">NEEDS_PRACTICE (&lt; 70%)</Badge>
-        <Badge tone="info">Self-Studied ✓ (Manual Checklist)</Badge>
-        <Badge tone="neutral">LOCKED (Unmet Prerequisite)</Badge>
+      <div className="mb-4 space-y-3">
+        <div
+          role="group"
+          aria-label="Filter roadmap by subject track"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {SUBJECT_TRACKS.map((tr) => {
+            const selected = activeTrack === tr.key;
+            const count =
+              tr.key === 'all'
+                ? allNodes.length || tr.topicCount
+                : allNodes.filter((n) => inferTrackFromTopic(n.slug || n.name) === tr.key).length ||
+                  tr.topicCount;
+            return (
+              <button
+                key={tr.key}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setTrackFilter(tr.key)}
+                className={cn(
+                  'inline-flex min-h-9 items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                  selected
+                    ? 'border-[#14532d] bg-[#14532d] text-white shadow-2xs'
+                    : 'border-[#dce6df] bg-white text-slate-700 hover:border-[#14532d]/40 hover:bg-[#f4faf6]',
+                )}
+              >
+                <span>{tr.shortLabel}</span>
+                <span
+                  className={cn(
+                    'rounded-full px-1.5 py-0.2 text-[10px] font-bold',
+                    selected ? 'bg-white/20 text-white' : 'bg-[#e8f2ec] text-[#14532d]',
+                  )}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Badge tone="success">MASTERED (&gt;= 70% Exam Gate)</Badge>
+          <Badge tone="warning">NEEDS_PRACTICE (&lt; 70%)</Badge>
+          <Badge tone="info">Self-Studied ✓ (Manual Checklist)</Badge>
+          <Badge tone="neutral">LOCKED (Unmet Prerequisite)</Badge>
+        </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="h-[500px] overflow-hidden p-0 lg:col-span-2">
+        <Card className="h-[540px] overflow-hidden p-0 lg:col-span-2">
           {isLoading ? (
             <div className="flex h-full items-center justify-center text-sm text-slate-600">
               Loading curriculum graph...
@@ -117,6 +216,7 @@ export function RoadmapPage() {
             </div>
           ) : (
             <ReactFlow
+              key={activeTrack}
               nodes={flowNodes}
               edges={flowEdges}
               fitView
@@ -133,7 +233,8 @@ export function RoadmapPage() {
             <>
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="neutral">Step {inspectedNode.display_order}</Badge>
+                  <Badge tone="neutral">Topic {inspectedNode.display_order}</Badge>
+                  <Badge tone="info">{inspectedTrackMeta.shortLabel}</Badge>
                   <Badge
                     tone={
                       inspectedNode.is_locked
@@ -234,6 +335,13 @@ export function RoadmapPage() {
                     Take Topic Mastery Quiz
                   </Link>
                 ) : null}
+                <Link
+                  to={`/assessment?track=${inspectedTrackKey}`}
+                  className="flex min-h-9 w-full items-center justify-center gap-2 rounded-lg border border-[#bdd6c6] bg-[#f4faf6] px-4 py-1.5 text-xs font-semibold text-[#14532d] hover:bg-[#e6f2eb]"
+                >
+                  <Compass aria-hidden="true" className="h-3.5 w-3.5" />
+                  {inspectedTrackMeta.shortLabel} Placement Test ({inspectedTrackMeta.diagnosticCount}Q)
+                </Link>
               </div>
             </>
           ) : (

@@ -30,6 +30,12 @@ import {
   cn,
 } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
+import {
+  SUBJECT_TRACKS,
+  getSubjectTrackMeta,
+  parseSubjectTrack,
+  type SubjectTrackKey,
+} from '../../utils/tracks';
 import type {
   AnswerOption,
   AssessmentQuestionsResponse,
@@ -46,8 +52,10 @@ function getDraftStorageKey(
   userId: string,
   testType: TestType,
   targetTopicId: string | null,
+  track: SubjectTrackKey = 'all',
 ): string {
-  return `learnpath_exam_draft_${userId}_${testType}_${targetTopicId || 'all'}`;
+  const scope = testType === 'TOPIC_QUIZ' ? targetTopicId || 'none' : track;
+  return `learnpath_exam_draft_${userId}_${testType}_${scope}`;
 }
 
 export function PlacementTestPage() {
@@ -59,6 +67,8 @@ export function PlacementTestPage() {
 
   const queryType = searchParams.get('type') === 'TOPIC_QUIZ' ? 'TOPIC_QUIZ' : 'DIAGNOSTIC';
   const queryTopicId = searchParams.get('topicId');
+  const queryTrack = parseSubjectTrack(searchParams.get('track'));
+  const activeTrackMeta = getSubjectTrackMeta(queryTrack);
 
   const [session, setSession] = useState<AssessmentQuestionsResponse | null>(null);
   const [answersByQuestionId, setAnswersByQuestionId] = useState<
@@ -75,8 +85,8 @@ export function PlacementTestPage() {
     document.title =
       queryType === 'TOPIC_QUIZ'
         ? 'Topic Mastery Quiz | LearnPath'
-        : 'Python Placement Test | LearnPath';
-  }, [queryType]);
+        : `${activeTrackMeta.examTitle} | LearnPath`;
+  }, [queryType, activeTrackMeta.examTitle]);
 
   const { data: pathData } = useQuery({
     queryKey: ['learning-path'],
@@ -93,12 +103,14 @@ export function PlacementTestPage() {
       nextSession: AssessmentQuestionsResponse,
       nextAnswers: Record<string, AnswerOption | null>,
       nextIdx: number,
+      trackKey: SubjectTrackKey,
     ) => {
       if (!user) return;
       const key = getDraftStorageKey(
         user.user_id,
         nextSession.test_type,
         nextSession.target_topic_id,
+        trackKey,
       );
       const draft: StoredExamDraft = {
         session: nextSession,
@@ -111,7 +123,11 @@ export function PlacementTestPage() {
   );
 
   const loadFreshSession = useCallback(
-    async (testType: TestType, topicId: string | null) => {
+    async (
+      testType: TestType,
+      topicId: string | null,
+      trackKey: SubjectTrackKey = 'all',
+    ) => {
       if (!user) return;
       if (testType === 'TOPIC_QUIZ' && !topicId) {
         setSession(null);
@@ -123,7 +139,7 @@ export function PlacementTestPage() {
       setSubmitError(null);
 
       try {
-        const fresh = await studentApi.getAssessmentQuestions(testType, topicId);
+        const fresh = await studentApi.getAssessmentQuestions(testType, topicId, trackKey);
         const initialAnswers: Record<string, AnswerOption | null> = {};
         for (const q of fresh.questions) {
           initialAnswers[q.question_id] = null;
@@ -131,7 +147,7 @@ export function PlacementTestPage() {
         setSession(fresh);
         setAnswersByQuestionId(initialAnswers);
         setCurrentIndex(0);
-        persistDraft(fresh, initialAnswers, 0);
+        persistDraft(fresh, initialAnswers, 0, trackKey);
       } catch (err: unknown) {
         setSession(null);
         setLoadError(
@@ -156,7 +172,7 @@ export function PlacementTestPage() {
       return;
     }
 
-    const key = getDraftStorageKey(user.user_id, queryType, effectiveTopicId);
+    const key = getDraftStorageKey(user.user_id, queryType, effectiveTopicId, queryTrack);
     const rawDraft = window.sessionStorage.getItem(key);
     if (rawDraft) {
       try {
@@ -182,14 +198,14 @@ export function PlacementTestPage() {
       }
     }
 
-    void loadFreshSession(queryType, effectiveTopicId);
-  }, [user, queryType, queryTopicId, loadFreshSession]);
+    void loadFreshSession(queryType, effectiveTopicId, queryTrack);
+  }, [user, queryType, queryTopicId, queryTrack, loadFreshSession]);
 
   const updateAnswer = (questionId: string, option: AnswerOption | null) => {
     setAnswersByQuestionId((prev) => {
       const next = { ...prev, [questionId]: option };
       if (session) {
-        persistDraft(session, next, currentIndex);
+        persistDraft(session, next, currentIndex, queryTrack);
       }
       return next;
     });
@@ -199,7 +215,7 @@ export function PlacementTestPage() {
     if (!session) return;
     const bounded = Math.min(Math.max(nextIdx, 0), session.questions.length - 1);
     setCurrentIndex(bounded);
-    persistDraft(session, answersByQuestionId, bounded);
+    persistDraft(session, answersByQuestionId, bounded, queryTrack);
     window.requestAnimationFrame(() => {
       questionHeadingRef.current?.focus();
     });
@@ -242,6 +258,7 @@ export function PlacementTestPage() {
           user.user_id,
           session.test_type,
           session.target_topic_id,
+          queryTrack,
         );
         window.sessionStorage.removeItem(key);
       }
@@ -299,9 +316,9 @@ export function PlacementTestPage() {
     submitMutation.mutate();
   };
 
-  const switchMode = (nextType: TestType, topicId?: string) => {
+  const switchMode = (nextType: TestType, topicId?: string, nextTrack: SubjectTrackKey = queryTrack) => {
     if (nextType === 'DIAGNOSTIC') {
-      setSearchParams({});
+      setSearchParams(nextTrack && nextTrack !== 'all' ? { track: nextTrack } : {});
     } else {
       const chosen = topicId ?? unlockedTopics[0]?.topic_id ?? '';
       setSearchParams(chosen ? { type: 'TOPIC_QUIZ', topicId: chosen } : { type: 'TOPIC_QUIZ' });
@@ -310,10 +327,10 @@ export function PlacementTestPage() {
 
   const headerPill =
     session && questions.length > 0
-      ? `${queryType === 'TOPIC_QUIZ' ? 'Topic Mastery Quiz' : 'Python Placement Test'}  |  Question ${currentIndex + 1} of ${questions.length}`
+      ? `${queryType === 'TOPIC_QUIZ' ? 'Topic Mastery Quiz' : activeTrackMeta.examTitle}  |  Question ${currentIndex + 1} of ${questions.length}`
       : queryType === 'TOPIC_QUIZ'
         ? 'Topic Mastery Quiz'
-        : 'Python Placement Test';
+        : activeTrackMeta.examTitle;
 
   return (
     <AppLayout
@@ -323,85 +340,129 @@ export function PlacementTestPage() {
       pageTitle={
         queryType === 'TOPIC_QUIZ'
           ? 'Topic Mastery Verification Quiz'
-          : 'Python Diagnostic Placement Test'
+          : activeTrackMeta.examTitle
       }
     >
       <div className="mx-auto max-w-3xl space-y-5">
         {/* Compact Mode Switcher Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce6df] bg-white px-4 py-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              aria-pressed={queryType === 'DIAGNOSTIC'}
-              onClick={() => switchMode('DIAGNOSTIC')}
-              className={cn(
-                'min-h-8 rounded-lg px-3 py-1 text-xs font-semibold transition-colors',
-                queryType === 'DIAGNOSTIC'
-                  ? 'bg-[#14532d] text-white'
-                  : 'text-slate-600 hover:bg-[#edf5f0]',
-              )}
-            >
-              Placement Test (All Topics)
-            </button>
-            <button
-              type="button"
-              aria-pressed={queryType === 'TOPIC_QUIZ'}
-              onClick={() => switchMode('TOPIC_QUIZ', queryTopicId ?? unlockedTopics[0]?.topic_id)}
-              className={cn(
-                'min-h-8 rounded-lg px-3 py-1 text-xs font-semibold transition-colors',
-                queryType === 'TOPIC_QUIZ'
-                  ? 'bg-[#14532d] text-white'
-                  : 'text-slate-600 hover:bg-[#edf5f0]',
-              )}
-            >
-              Topic Mastery Quiz
-            </button>
+        <div className="space-y-2.5 rounded-xl border border-[#dce6df] bg-white px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={queryType === 'DIAGNOSTIC'}
+                onClick={() => switchMode('DIAGNOSTIC', undefined, queryTrack)}
+                className={cn(
+                  'min-h-8 rounded-lg px-3 py-1 text-xs font-semibold transition-colors',
+                  queryType === 'DIAGNOSTIC'
+                    ? 'bg-[#14532d] text-white'
+                    : 'text-slate-600 hover:bg-[#edf5f0]',
+                )}
+              >
+                Placement Test ({activeTrackMeta.shortLabel})
+              </button>
+              <button
+                type="button"
+                aria-pressed={queryType === 'TOPIC_QUIZ'}
+                onClick={() => switchMode('TOPIC_QUIZ', queryTopicId ?? unlockedTopics[0]?.topic_id)}
+                className={cn(
+                  'min-h-8 rounded-lg px-3 py-1 text-xs font-semibold transition-colors',
+                  queryType === 'TOPIC_QUIZ'
+                    ? 'bg-[#14532d] text-white'
+                    : 'text-slate-600 hover:bg-[#edf5f0]',
+                )}
+              >
+                Topic Mastery Quiz
+              </button>
 
-            {queryType === 'TOPIC_QUIZ' ? (
-              <div className="flex items-center gap-1.5">
-                <label htmlFor="quiz-topic-select" className="visually-hidden">
-                  Unlocked topic
-                </label>
-                <select
-                  id="quiz-topic-select"
-                  name="target_topic_id"
-                  value={queryTopicId ?? ''}
-                  onChange={(e) => switchMode('TOPIC_QUIZ', e.target.value)}
-                  className="min-h-8 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-900"
-                >
-                  <option value="" disabled>
-                    Choose unlocked topic...
-                  </option>
-                  {unlockedTopics.map((t) => (
-                    <option key={t.topic_id} value={t.topic_id}>
-                      {t.display_order}. {t.name} ({t.mastery_status})
+              {queryType === 'TOPIC_QUIZ' ? (
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor="quiz-topic-select" className="visually-hidden">
+                    Unlocked topic
+                  </label>
+                  <select
+                    id="quiz-topic-select"
+                    name="target_topic_id"
+                    value={queryTopicId ?? ''}
+                    onChange={(e) => switchMode('TOPIC_QUIZ', e.target.value)}
+                    className="min-h-8 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-900"
+                  >
+                    <option value="" disabled>
+                      Choose unlocked topic...
                     </option>
-                  ))}
-                </select>
-              </div>
+                    {unlockedTopics.map((t) => (
+                      <option key={t.topic_id} value={t.topic_id}>
+                        {t.display_order}. {t.name} ({t.mastery_status})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+            </div>
+
+            {session ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  if (user) {
+                    window.sessionStorage.removeItem(
+                      getDraftStorageKey(
+                        user.user_id,
+                        session.test_type,
+                        session.target_topic_id,
+                        queryTrack,
+                      ),
+                    );
+                  }
+                  void loadFreshSession(session.test_type, session.target_topic_id, queryTrack);
+                }}
+              >
+                <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+                Reset session
+              </Button>
             ) : null}
           </div>
 
-          {session ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                if (user) {
-                  window.sessionStorage.removeItem(
-                    getDraftStorageKey(
-                      user.user_id,
-                      session.test_type,
-                      session.target_topic_id,
-                    ),
-                  );
-                }
-                void loadFreshSession(session.test_type, session.target_topic_id);
-              }}
+          {queryType === 'DIAGNOSTIC' ? (
+            <div
+              role="group"
+              aria-label="Diagnostic subject track"
+              className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5"
             >
-              <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
-              Reset session
-            </Button>
+              <span className="mr-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Subject Track:
+              </span>
+              {SUBJECT_TRACKS.map((tr) => {
+                const selected = queryTrack === tr.key;
+                return (
+                  <button
+                    key={tr.key}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => switchMode('DIAGNOSTIC', undefined, tr.key)}
+                    className={cn(
+                      'inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors',
+                      selected
+                        ? 'border-[#14532d] bg-[#e6f2eb] text-[#14532d] shadow-2xs'
+                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-[#14532d]/40 hover:bg-white',
+                    )}
+                  >
+                    <span>{tr.shortLabel}</span>
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 py-0.2 text-[10px] font-bold',
+                        selected
+                          ? 'bg-[#14532d] text-white'
+                          : 'bg-slate-200/80 text-slate-600',
+                      )}
+                    >
+                      {tr.diagnosticCount}Q
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           ) : null}
         </div>
 
@@ -411,7 +472,7 @@ export function PlacementTestPage() {
           </Card>
         ) : isLoadingQuestions ? (
           <Card className="p-10 text-center text-sm text-slate-600">
-            Preparing your signed Python placement session...
+            Preparing your signed {activeTrackMeta.shortLabel} placement session...
           </Card>
         ) : !session || !activeQuestion ? (
           <Card className="p-10 text-center text-sm text-slate-600">
@@ -496,7 +557,11 @@ export function PlacementTestPage() {
               </h2>
 
               {activeQuestion.code_snippet ? (
-                <CodeSnippetBlock code={activeQuestion.code_snippet} className="mt-4" />
+                <CodeSnippetBlock
+                  code={activeQuestion.code_snippet}
+                  topicName={activeQuestion.topic_name}
+                  className="mt-4"
+                />
               ) : null}
 
               <fieldset className="mt-6 border-0 p-0">

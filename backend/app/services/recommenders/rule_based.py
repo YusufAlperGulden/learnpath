@@ -26,6 +26,10 @@ _GOAL_KEYWORDS: dict[str, tuple[str, ...]] = {
     "AUTOMATION": ("automation", "script", "stream", "log", "file", "state", "workflow"),
     "ALGORITHMS_PREP": ("algorithm", "complexity", "iteration", "structure", "loop", "function"),
     "PYTHON_FUNDAMENTALS": ("beginner", "fundamental", "step-by-step", "visual", "core", "basics"),
+    "COMPUTER_NETWORKS": ("osi", "tcp", "subnet", "cidr", "routing", "ospf", "dns", "tls", "vlan"),
+    "MATLAB_ENGINEERING": ("matlab", "matrix", "vector", "meshgrid", "plot", "fft", "ode45", "fzero"),
+    "ITALIAN_LANGUAGE": ("italian", "pronunciation", "greeting", "essere", "avere", "vorrei", "italiano"),
+    "SYSTEMS_AND_SQL": ("sql", "join", "index", "linux", "bash", "chmod", "git", "ssh", "csrf", "argon2"),
 }
 
 

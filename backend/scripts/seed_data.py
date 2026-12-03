@@ -1,4 +1,4 @@
-"""Idempotent seed runner for LearnPath curriculum DAG, 54 resources, 36 questions, and demo users."""
+"""Idempotent seed runner for LearnPath curriculum DAG, 138 resources, 114 questions, and demo users."""
 
 from dataclasses import dataclass
 

@@ -209,8 +209,8 @@ export function RecommendationsPage() {
       variant="focused"
       showInlineNav
       eyebrow="Your Personalized Starting Point"
-      pageTitle="A clearer path to Python confidence."
-      pageSubtitle="Review your placement breakdown and study explainable resources tailored to your unlocked priority gaps."
+      pageTitle="A clearer path to mastery across every subject."
+      pageSubtitle="Review your placement breakdown and study explainable resources tailored to your unlocked priority gaps across Python, Computer Networks, MATLAB, Italian, and Systems."
     >
       {/* Top 2-Column Placement Results & Topic Breakdown Row (Figma Screen 6) */}
       <div className="mb-7 grid gap-5 lg:grid-cols-12">

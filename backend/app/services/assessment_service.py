@@ -35,6 +35,37 @@ logger = get_logger("assessment")
 DIAGNOSTIC_QUESTIONS_PER_TOPIC = 2
 TOPIC_QUIZ_MAX_QUESTIONS = 6
 
+SUBJECT_TRACK_SLUGS: dict[str, tuple[str, ...]] = {
+    "python": (
+        "variables",
+        "operators",
+        "conditionals",
+        "loops",
+        "functions",
+        "data-structures",
+    ),
+    "networks": (
+        "net-osi-tcpip",
+        "net-ip-routing",
+        "net-transport-security",
+    ),
+    "matlab": (
+        "matlab-matrices",
+        "matlab-plotting",
+        "matlab-numerical",
+    ),
+    "italian": (
+        "italian-greetings",
+        "italian-grammar",
+        "italian-conversation",
+    ),
+    "systems": (
+        "sql-relational",
+        "git-linux-cli",
+        "cyber-network-defense",
+    ),
+}
+
 _DIFFICULTY_ORDER = {
     DifficultyLevel.BEGINNER.value: 0,
     DifficultyLevel.INTERMEDIATE.value: 1,
@@ -123,17 +154,33 @@ def prepare_assessment_questions(
     student_id: UUID,
     test_type: TestType,
     target_topic_id: UUID | None,
+    track: str | None = None,
 ) -> AssessmentQuestionsResponse:
     """Builds an assessment question packet and signed token WITHOUT writing draft DB rows."""
+    normalized_track = track.strip().lower() if track and track.strip() else None
     if test_type == TestType.DIAGNOSTIC:
         if target_topic_id is not None:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="target_topic_id must be omitted when test_type is DIAGNOSTIC.",
             )
-        topics = db.scalars(
-            select(Topic).order_by(Topic.display_order.asc(), Topic.name.asc())
-        ).all()
+        if normalized_track is not None and normalized_track != "all":
+            track_slugs = SUBJECT_TRACK_SLUGS.get(normalized_track)
+            if track_slugs is None:
+                allowed = ", ".join(["all", *SUBJECT_TRACK_SLUGS.keys()])
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"Unknown diagnostic track '{track}'. Valid tracks: {allowed}.",
+                )
+            topics = db.scalars(
+                select(Topic)
+                .where(Topic.slug.in_(track_slugs))
+                .order_by(Topic.display_order.asc(), Topic.name.asc())
+            ).all()
+        else:
+            topics = db.scalars(
+                select(Topic).order_by(Topic.display_order.asc(), Topic.name.asc())
+            ).all()
         active_questions = db.scalars(
             select(Question).where(Question.is_active.is_(True))
         ).all()
@@ -150,6 +197,11 @@ def prepare_assessment_questions(
             for q in picked:
                 selected.append((topic, q))
     else:
+        if normalized_track is not None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="track filter must be omitted when test_type is TOPIC_QUIZ.",
+            )
         if target_topic_id is None:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

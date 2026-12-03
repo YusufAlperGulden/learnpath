@@ -285,7 +285,7 @@ def select_hybrid_weight_on_validation(
     split: ChronologicalSplit,
     *,
     k: int = 5,
-    weight_grid: Sequence[float] = (0.0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0),
+    weight_grid: Sequence[float] = (0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8),
     cbf_recommender: ContentBasedRecommender | None = None,
 ) -> tuple[float, list[WeightGridPoint]]:
     """Selects Hybrid `cbf_weight` solely on the Validation partition (fitted on Train only)."""
