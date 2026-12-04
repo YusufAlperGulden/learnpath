@@ -2,6 +2,9 @@
 
 from scripts.dogus import (
     electives,
+    electives_ai_theory,
+    general_ed_1,
+    general_ed_2,
     semester_1,
     semester_2,
     semester_3,
@@ -23,6 +26,9 @@ _MODULES = (
     semester_7,
     semester_8,
     electives,
+    electives_ai_theory,
+    general_ed_1,
+    general_ed_2,
 )
 
 DOGUS_TOPICS_DATA: list[TopicSeed] = [

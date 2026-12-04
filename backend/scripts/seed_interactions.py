@@ -1,6 +1,6 @@
 """Deterministic, documented cohort interaction generator for offline recommender experiments.
 
-Creates 48 multi-disciplinary learner accounts across 8 documented archetypes (including explicit
+Creates 48 multi-disciplinary learner accounts across 10 documented archetypes (including explicit
 cold-start learners) with realistic TopicProgress states and chronological 1–5 resource ratings.
 """
 
@@ -136,6 +136,47 @@ ARCHETYPES: tuple[ArchetypeSpec, ...] = (
         weak_score=56.0,
         preferred_keywords=("sql", "linux", "git", "argon2", "bola", "csrf", "ssh", "hardening"),
     ),
+    ArchetypeSpec(
+        code="dogus_ce_sophomore",
+        goal="DOGUS_COMPUTER_ENGINEERING",
+        experience=ExperienceLevel.INTERMEDIATE,
+        formats=(ContentType.VIDEO, ContentType.EXERCISE),
+        language=SupportedLanguage.EN,
+        mastered_slugs=(
+            "come107-java-fundamentals",
+            "come107-java-control-flow",
+            "come107-java-methods-arrays",
+            "come108-java-recursion",
+            "come108-java-classes-files",
+            "come108-java-searching-sorting",
+        ),
+        weak_slug="come218-linear-structures",
+        weak_score=52.0,
+        preferred_keywords=("linked", "stack", "queue", "array", "pointer", "amortized"),
+    ),
+    ArchetypeSpec(
+        code="dogus_ce_junior",
+        goal="DOGUS_COMPUTER_ENGINEERING",
+        experience=ExperienceLevel.ADVANCED,
+        formats=(ContentType.ARTICLE, ContentType.VIDEO),
+        language=SupportedLanguage.EN,
+        mastered_slugs=(
+            "eee102-number-systems-boolean",
+            "eee102-combinational-kmaps",
+            "eee102-latches-flipflops",
+            "eee231-synchronous-sequential-fsms",
+            "eee231-registers-counters-memories",
+            "eee231-rtl-hdl-datapath-design",
+            "come226-data-rep-isa",
+            "come226-datapath-pipelining",
+            "come226-memory-hierarchy-caches",
+            "come361-processes-threads-scheduling",
+            "come361-synchronization-deadlock",
+        ),
+        weak_slug="come361-virtual-memory-filesystems",
+        weak_score=55.0,
+        preferred_keywords=("paging", "lru", "virtual", "inode", "thrashing", "ostep"),
+    ),
 )
 
 
@@ -211,14 +252,14 @@ def seed_interaction_cohort(db: Session, *, seed: int = COHORT_RANDOM_SEED) -> C
     )
     existing_cohort_cnt = len(cohort_user_ids)
     existing_fb_cnt = db.scalar(select(func.count()).select_from(Feedback)) or 0
-    has_multidiscipline_cohort = (
+    has_dogus_cohort = (
         (
             db.scalar(
                 select(func.count())
                 .select_from(StudentProfile)
                 .where(
                     StudentProfile.student_id.in_(cohort_user_ids),
-                    StudentProfile.learning_goal == "COMPUTER_NETWORKS",
+                    StudentProfile.learning_goal == "DOGUS_COMPUTER_ENGINEERING",
                 )
             )
             or 0
@@ -230,7 +271,7 @@ def seed_interaction_cohort(db: Session, *, seed: int = COHORT_RANDOM_SEED) -> C
     if (
         existing_cohort_cnt >= COHORT_STUDENT_COUNT
         and existing_fb_cnt >= 600
-        and has_multidiscipline_cohort
+        and has_dogus_cohort
     ):
         return CohortSeedSummary(
             cohort_students=int(existing_cohort_cnt),
@@ -238,9 +279,9 @@ def seed_interaction_cohort(db: Session, *, seed: int = COHORT_RANDOM_SEED) -> C
             total_feedback_rows=int(existing_fb_cnt),
         )
 
-    if cohort_user_ids and not has_multidiscipline_cohort:
+    if cohort_user_ids and not has_dogus_cohort:
         logger.info(
-            "Upgrading existing 48 synthetic cohort profiles to 8-archetype multi-discipline cohort."
+            "Upgrading existing 48 synthetic cohort profiles to 10-archetype Doğuş & multi-discipline cohort."
         )
         db.execute(delete(Feedback).where(Feedback.student_id.in_(cohort_user_ids)))
         db.execute(delete(TopicProgress).where(TopicProgress.student_id.in_(cohort_user_ids)))

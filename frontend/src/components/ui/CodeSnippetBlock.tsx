@@ -36,6 +36,59 @@ function resolveSnippetSpec(
   if (topicLower.includes('come 327') || topicLower.includes('microprocessors')) {
     return { label: 'C · Embedded Systems', prismLanguage: 'c' };
   }
+  if (topicLower.includes('come 361') || topicLower.includes('operating systems')) {
+    return { label: 'C · OS & Concurrency', prismLanguage: 'c' };
+  }
+  if (topicLower.includes('come 342') || topicLower.includes('software engineering')) {
+    return { label: 'OOP Design & CI/CD', prismLanguage: 'cpp' };
+  }
+  if (topicLower.includes('come 311') || topicLower.includes('linux system administration')) {
+    return { label: 'Linux · Shell & Systemd', prismLanguage: 'bash' };
+  }
+  if (topicLower.includes('come 355') || topicLower.includes('analysis of algorithms')) {
+    return { label: 'Algorithm Analysis · Pseudocode & Python', prismLanguage: 'python' };
+  }
+  if (topicLower.includes('come 373') || topicLower.includes('web programming')) {
+    return { label: 'Web · HTTP / JS / Security', prismLanguage: 'javascript' };
+  }
+  if (topicLower.includes('come 404') || topicLower.includes('automata theory')) {
+    return { label: 'Automata & Formal Grammar', prismLanguage: 'markdown' };
+  }
+  if (topicLower.includes('come 444') || topicLower.includes('artificial intelligence')) {
+    return { label: 'AI · Search, Logic & Probabilistic Models', prismLanguage: 'python' };
+  }
+  if (topicLower.includes('come 448') || topicLower.includes('data mining')) {
+    return { label: 'Data Mining · Python & Analytics', prismLanguage: 'python' };
+  }
+  if (topicLower.includes('crp 101') || topicLower.includes('career planning')) {
+    return { label: 'Career Planning · SWOT & STAR', prismLanguage: 'markdown' };
+  }
+  if (topicLower.includes('dou 101') || topicLower.includes('critical thinking')) {
+    return { label: 'Academic Rules & Logical Reasoning', prismLanguage: 'markdown' };
+  }
+  if (topicLower.includes('eng 201')) {
+    return { label: 'Academic English · Reading & Argumentation', prismLanguage: 'markdown' };
+  }
+  if (topicLower.includes('eng 400') || topicLower.includes('business english')) {
+    return { label: 'Business English · Workplace Excerpt', prismLanguage: 'markdown' };
+  }
+  if (topicLower.includes('türk 103') || topicLower.includes('turk 103')) {
+    return { label: 'Türkçe · Yazım, Dil ve Anlatım', prismLanguage: 'markdown', humanLang: 'tr' };
+  }
+  if (topicLower.includes('ef 403') || topicLower.includes('occupational safety')) {
+    return { label: 'Engineering Ethics & OHS Matrix', prismLanguage: 'markdown' };
+  }
+  if (topicLower.includes('tar 203') || topicLower.includes('atatürk')) {
+    return { label: 'Tarih · Kronoloji ve Temel İlkeler', prismLanguage: 'markdown', humanLang: 'tr' };
+  }
+  if (
+    topicLower.includes('eee 232') ||
+    topicLower.includes('signals and systems') ||
+    topicLower.includes('come 435') ||
+    topicLower.includes('control systems')
+  ) {
+    return { label: 'Signals & Control Model', prismLanguage: 'markdown' };
+  }
   if (topicLower.includes('eee 102') || topicLower.includes('eee 231') || topicLower.includes('logic circuits') || topicLower.includes('digital design')) {
     return { label: 'Digital Logic & RTL', prismLanguage: 'clike' };
   }
@@ -129,7 +182,6 @@ export function CodeSnippetBlock({
   const spec = resolveSnippetSpec(code, language, topicName);
   return (
     <div
-      lang={spec.humanLang}
       className={cn(
         'overflow-hidden rounded-xl border border-[#dce6df] bg-[#f4f7f5]',
         className,
@@ -141,6 +193,7 @@ export function CodeSnippetBlock({
       <Highlight theme={themes.github} code={code.trimEnd()} language={spec.prismLanguage}>
         {({ className: prismClass, style, tokens, getLineProps, getTokenProps }) => (
           <pre
+            lang={spec.humanLang}
             className={cn(
               prismClass,
               'overflow-x-auto p-4 font-mono text-xs leading-relaxed text-slate-800',

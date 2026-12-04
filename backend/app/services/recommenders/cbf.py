@@ -93,7 +93,9 @@ _GOAL_QUERY_EXPANSION: dict[str, str] = {
         "mathematics logic circuits digital design computer architecture risc-v mips operating "
         "systems processes virtual memory computer networks tcp ip routing databases sql "
         "software engineering design patterns probability statistics linear algebra calculus "
-        "differential equations embedded microcontrollers signals control systems"
+        "differential equations embedded microcontrollers signals control systems linux systemd "
+        "matlab web programming javascript automata formal languages artificial intelligence "
+        "data mining clustering italian"
     ),
 }
 

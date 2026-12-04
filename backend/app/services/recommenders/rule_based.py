@@ -54,6 +54,18 @@ _GOAL_KEYWORDS: dict[str, tuple[str, ...]] = {
         "differential",
         "embedded",
         "microcontroller",
+        "signal",
+        "control",
+        "process",
+        "memory",
+        "transaction",
+        "linux",
+        "matlab",
+        "automata",
+        "turing",
+        "heuristic",
+        "clustering",
+        "javascript",
     ),
 }
 
