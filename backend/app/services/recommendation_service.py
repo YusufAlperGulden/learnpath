@@ -19,7 +19,7 @@ from app.core.enums import (
     SupportedLanguage,
 )
 from app.core.logging_config import get_logger
-from app.models.catalog import Resource, Topic
+from app.models.catalog import Resource, Topic, TopicPrerequisite
 from app.models.progress import Feedback, ResourceProgress, SavedResource, TopicProgress
 from app.models.user import User
 from app.schemas.recommendation import (
@@ -77,20 +77,26 @@ register_catalog_invalidation_hook(invalidate_tfidf_cache)
 def _get_or_fit_cached_cbf(db: Session) -> ContentBasedRecommender:
     global _cached_cbf, _cached_cbf_signature
 
-    active_rows = db.scalars(
-        select(Resource)
-        .options(selectinload(Resource.topic))
+    active_ids = db.scalars(
+        select(Resource.resource_id)
         .where(Resource.is_active.is_(True))
         .order_by(Resource.resource_id.asc())
     ).all()
 
     sig = (
         get_catalog_generation(),
-        tuple(str(r.resource_id) for r in active_rows),
+        tuple(str(rid) for rid in active_ids),
     )
     with _cbf_cache_lock:
         if _cached_cbf is not None and _cached_cbf_signature == sig:
             return _cached_cbf
+
+    active_rows = db.scalars(
+        select(Resource)
+        .options(selectinload(Resource.topic))
+        .where(Resource.is_active.is_(True))
+        .order_by(Resource.resource_id.asc())
+    ).all()
 
     corpus = [
         CandidateResource(
@@ -156,33 +162,53 @@ def _select_recommended_next_topic_id(nodes: list[LearningPathNode]) -> UUID | N
 
 def compute_learning_path(db: Session, *, student_id: UUID) -> LearningPathResponse:
     """Computes student curriculum DAG nodes, lock states, and next priority topic (FR05)."""
-    topics = db.scalars(
-        select(Topic)
-        .options(selectinload(Topic.prerequisite_links))
-        .order_by(Topic.display_order.asc(), Topic.name.asc())
+    topic_rows = db.execute(
+        select(
+            Topic.topic_id,
+            Topic.name,
+            Topic.slug,
+            Topic.description,
+            Topic.display_order,
+        ).order_by(Topic.display_order.asc(), Topic.name.asc())
     ).all()
-    progress_rows = db.scalars(
-        select(TopicProgress).where(TopicProgress.student_id == student_id)
+    prereq_rows = db.execute(
+        select(
+            TopicPrerequisite.topic_id,
+            TopicPrerequisite.prerequisite_topic_id,
+        )
+    ).all()
+    prereqs_by_topic: dict[UUID, list[UUID]] = {}
+    for t_id, p_id in prereq_rows:
+        prereqs_by_topic.setdefault(t_id, []).append(p_id)
+
+    progress_rows = db.execute(
+        select(
+            TopicProgress.topic_id,
+            TopicProgress.is_manually_completed,
+            TopicProgress.latest_score_percent,
+            TopicProgress.mastery_status,
+        ).where(TopicProgress.student_id == student_id)
     ).all()
     progress_by_topic = {row.topic_id: row for row in progress_rows}
 
     nodes: list[LearningPathNode] = []
     edges: list[LearningPathEdge] = []
 
-    for topic in topics:
+    for topic in topic_rows:
+        prereq_ids = prereqs_by_topic.get(topic.topic_id, [])
         unmet_prereqs = [
-            link.prerequisite_topic_id
-            for link in topic.prerequisite_links
+            prereq_id
+            for prereq_id in prereq_ids
             if (
-                progress_by_topic.get(link.prerequisite_topic_id) is None
-                or progress_by_topic[link.prerequisite_topic_id].mastery_status
+                progress_by_topic.get(prereq_id) is None
+                or progress_by_topic[prereq_id].mastery_status
                 != MasteryStatus.MASTERED.value
             )
         ]
-        for link in topic.prerequisite_links:
+        for prereq_id in prereq_ids:
             edges.append(
                 LearningPathEdge(
-                    prerequisite_topic_id=link.prerequisite_topic_id,
+                    prerequisite_topic_id=prereq_id,
                     topic_id=topic.topic_id,
                 )
             )
@@ -302,7 +328,14 @@ def _resolve_priority_topics(
 
 
 def _load_all_interactions(db: Session) -> list[InteractionRecord]:
-    rows = db.scalars(select(Feedback)).all()
+    rows = db.execute(
+        select(
+            Feedback.student_id,
+            Feedback.resource_id,
+            Feedback.rating,
+            Feedback.created_at,
+        )
+    ).all()
     return [
         InteractionRecord(
             student_id=row.student_id,

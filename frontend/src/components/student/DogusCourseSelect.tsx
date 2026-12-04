@@ -20,6 +20,50 @@ export interface DogusCourseSelectProps {
 
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 
+const ELECTIVE_GROUPS: readonly {
+  label: string;
+  matches: (code: string) => boolean;
+}[] = [
+  {
+    label: 'Electives · Departmental (COME / MTH)',
+    matches: (code) => code.startsWith('COME ') || code.startsWith('MTH '),
+  },
+  {
+    label: 'Electives · Faculty Engineering (CE / CONT / EEE / IE / ME)',
+    matches: (code) =>
+      code.startsWith('CE ') ||
+      code.startsWith('CONT ') ||
+      code.startsWith('EEE ') ||
+      code.startsWith('IE ') ||
+      code.startsWith('ME '),
+  },
+  {
+    label: 'Electives · Basic Sciences (BIO / CHEM / MATH / PHYS)',
+    matches: (code) =>
+      code.startsWith('BIO ') ||
+      code.startsWith('CHEM ') ||
+      code.startsWith('MATH ') ||
+      code.startsWith('PHYS '),
+  },
+  {
+    label: 'Electives · University & Languages (BA / ECON / Lang / Social)',
+    matches: (code) =>
+      !(
+        code.startsWith('COME ') ||
+        code.startsWith('MTH ') ||
+        code.startsWith('CE ') ||
+        code.startsWith('CONT ') ||
+        code.startsWith('EEE ') ||
+        code.startsWith('IE ') ||
+        code.startsWith('ME ') ||
+        code.startsWith('BIO ') ||
+        code.startsWith('CHEM ') ||
+        code.startsWith('MATH ') ||
+        code.startsWith('PHYS ')
+      ),
+  },
+];
+
 export function DogusCourseSelect({ value, onChange, className }: DogusCourseSelectProps) {
   const selectId = useId();
   const activeDogusValue = isDogusTrack(value) ? value : '';
@@ -106,22 +150,32 @@ export function DogusCourseSelect({ value, onChange, className }: DogusCourseSel
           );
         })}
 
-        <optgroup label="Electives">
-          {electiveCourses.map((course) => {
-            const isActive = course.activeTopicCount > 0 && !course.excluded;
-            const suffix = !isActive ? ' — Upcoming batch' : '';
-            return (
-              <option
-                key={course.trackKey}
-                value={course.trackKey}
-                disabled={!isActive}
-              >
-                {course.code} · {course.nameEn} ({course.ects} ECTS · Sem {course.semester})
-                {suffix}
-              </option>
-            );
-          })}
-        </optgroup>
+        {ELECTIVE_GROUPS.map((group) => {
+          const groupCourses = electiveCourses.filter((c) => group.matches(c.code));
+          if (groupCourses.length === 0) return null;
+          return (
+            <optgroup key={group.label} label={group.label}>
+              {groupCourses.map((course) => {
+                const isActive = course.activeTopicCount > 0 && !course.excluded;
+                const suffix = course.excluded
+                  ? ' — Seminar / Volunteering'
+                  : !isActive
+                    ? ' — Upcoming batch'
+                    : '';
+                return (
+                  <option
+                    key={course.trackKey}
+                    value={course.trackKey}
+                    disabled={!isActive}
+                  >
+                    {course.code} · {course.nameEn} ({course.ects} ECTS · Sem {course.semester})
+                    {suffix}
+                  </option>
+                );
+              })}
+            </optgroup>
+          );
+        })}
       </select>
     </div>
   );

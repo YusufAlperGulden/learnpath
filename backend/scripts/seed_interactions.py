@@ -298,10 +298,16 @@ def seed_interaction_cohort(db: Session, *, seed: int = COHORT_RANDOM_SEED) -> C
         .order_by(Resource.external_url.asc())
     ).all()
 
-    # Pre-assign deterministic archetype-level collaborative affinity bonuses on specific resources
+    # Pre-assign deterministic archetype-level collaborative affinity bonuses on archetype-eligible resources
+    # (scoped to each archetype's unlocked topics so adding unrelated catalog courses never shifts RNG state)
     latent_peer_bonus: dict[tuple[str, UUID], float] = {}
     for spec in ARCHETYPES:
+        spec_topic_ids = {
+            topics_by_slug[s].topic_id for s in (*spec.mastered_slugs, spec.weak_slug)
+        }
         for res in en_resources:
+            if res.topic_id not in spec_topic_ids:
+                continue
             draw = rng.random()
             if draw > 0.76:
                 latent_peer_bonus[(spec.code, res.resource_id)] = 1.05

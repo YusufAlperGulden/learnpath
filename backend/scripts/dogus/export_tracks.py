@@ -73,7 +73,10 @@ def render_dogus_tracks_ts() -> str:
                     f"Combined diagnostic and study roadmap for seeded Semester {sem_num} "
                     f"Doğuş University Computer Engineering courses."
                 ),
-                "diagnosticCount": len(slugs) * DIAGNOSTIC_QUESTIONS_PER_TOPIC,
+                "diagnosticCount": min(
+                    DIAGNOSTIC_MAX_QUESTIONS,
+                    len(slugs) * DIAGNOSTIC_QUESTIONS_PER_TOPIC,
+                ),
                 "topicCount": len(slugs),
                 "examTitle": f"Doğuş CE Semester {sem_num} Placement Test",
                 "slugs": list(slugs),
@@ -95,7 +98,10 @@ def render_dogus_tracks_ts() -> str:
                     f"Semester {course.semester} · {course.ects} ECTS · "
                     f"{course.kind.capitalize()} ({course.hours_tal} T+A+L)."
                 ),
-                "diagnosticCount": len(slugs) * DIAGNOSTIC_QUESTIONS_PER_TOPIC,
+                "diagnosticCount": min(
+                    DIAGNOSTIC_MAX_QUESTIONS,
+                    len(slugs) * DIAGNOSTIC_QUESTIONS_PER_TOPIC,
+                ),
                 "topicCount": len(slugs),
                 "examTitle": f"{course.code} Placement Test",
                 "slugs": list(slugs),

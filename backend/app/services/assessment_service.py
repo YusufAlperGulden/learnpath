@@ -215,7 +215,11 @@ def prepare_assessment_questions(
             for topic in topics
         ]
 
-        if normalized_track in (None, "all", "dogus-ce"):
+        total_candidate_questions = sum(len(qs) for _, qs in per_topic_picks)
+        if (
+            normalized_track in (None, "all", "dogus-ce")
+            or total_candidate_questions > DIAGNOSTIC_MAX_QUESTIONS
+        ):
             # Deterministic round-robin cap across topics in display_order (Section 3.5)
             chosen_indexed: list[tuple[int, int, Topic, Question]] = []
             for round_idx in range(DIAGNOSTIC_QUESTIONS_PER_TOPIC):

@@ -338,16 +338,20 @@ class ContentBasedRecommender(BaseRecommender):
 
             if self.use_profile_features:
                 format_compat = 1.0 if cand.content_type in preferred_set else 0.15
-                goal_compat = (
-                    1.0
-                    if (
-                        not goal_slugs
-                        or not cand.topic_slug
-                        or cand.topic_slug in goal_slugs
-                        or cand.topic_id in context.topic_scores
+                if (
+                    not goal_slugs
+                    or not cand.topic_slug
+                    or cand.topic_id in context.topic_scores
+                ):
+                    goal_compat = 1.0
+                elif cand.topic_slug in goal_slugs:
+                    goal_compat = (
+                        0.40
+                        if (self.use_assessment_features and context.topic_scores)
+                        else 1.0
                     )
-                    else 0.0
-                )
+                else:
+                    goal_compat = 0.0
             else:
                 format_compat = 0.50
                 goal_compat = 0.50
