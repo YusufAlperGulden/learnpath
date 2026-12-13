@@ -21,7 +21,7 @@ from app.core.enums import (
 from app.core.logging_config import get_logger
 from app.models.catalog import Resource, Topic
 from app.models.progress import Feedback, ResourceProgress, SavedResource, TopicProgress
-from app.models.user import User
+from app.models.user import StudentProfile, User
 from app.schemas.recommendation import (
     LearningPathEdge,
     LearningPathNode,
@@ -31,6 +31,7 @@ from app.schemas.recommendation import (
     RecommendedResourceItem,
     RecommenderStrategy,
 )
+from app.services.assessment_service import SUBJECT_TRACK_SLUGS
 from app.services.dag_validator import (
     get_catalog_generation,
     register_catalog_invalidation_hook,
@@ -54,6 +55,29 @@ MAX_PRIORITY_TOPICS = 3
 HYBRID_TUNING_ARTIFACT = (
     Path(__file__).resolve().parents[2] / "experiments" / "artifacts" / "hybrid_tuning.json"
 )
+
+_GOAL_TO_TRACK_KEY: dict[str, str] = {
+    "PYTHON_FUNDAMENTALS": "python",
+    "DATA_SCIENCE": "python",
+    "WEB_DEVELOPMENT": "python",
+    "AUTOMATION": "python",
+    "ALGORITHMS_PREP": "python",
+    "COMPUTER_NETWORKS": "networks",
+    "MATLAB_ENGINEERING": "matlab",
+    "ITALIAN_LANGUAGE": "italian",
+    "SYSTEMS_AND_SQL": "systems",
+    "COMPUTER_ENGINEERING_CORE": "come",
+}
+
+
+def _goal_track_rank(slug: str, learning_goal: str | None) -> int:
+    """Returns 0 if `slug` belongs to the student's `learning_goal` track, else 1."""
+    if not learning_goal:
+        return 0
+    track_key = _GOAL_TO_TRACK_KEY.get(learning_goal.strip().upper())
+    if not track_key:
+        return 0
+    return 0 if slug in SUBJECT_TRACK_SLUGS[track_key] else 1
 
 _rule_recommender = RuleBasedRecommender()
 
@@ -127,7 +151,11 @@ def get_validated_hybrid_cbf_weight() -> float:
     return DEFAULT_VALIDATED_CBF_WEIGHT
 
 
-def _select_recommended_next_topic_id(nodes: list[LearningPathNode]) -> UUID | None:
+def _select_recommended_next_topic_id(
+    nodes: list[LearningPathNode],
+    *,
+    learning_goal: str | None = None,
+) -> UUID | None:
     unlocked_needs_practice = [
         n
         for n in nodes
@@ -136,6 +164,7 @@ def _select_recommended_next_topic_id(nodes: list[LearningPathNode]) -> UUID | N
     if unlocked_needs_practice:
         unlocked_needs_practice.sort(
             key=lambda n: (
+                _goal_track_rank(n.slug, learning_goal),
                 n.latest_score_percent if n.latest_score_percent is not None else 0.0,
                 n.display_order,
             )
@@ -146,14 +175,27 @@ def _select_recommended_next_topic_id(nodes: list[LearningPathNode]) -> UUID | N
         n for n in nodes if not n.is_locked and n.mastery_status == MasteryStatus.UNKNOWN
     ]
     if unlocked_unknown:
-        unlocked_unknown.sort(key=lambda n: n.display_order)
+        unlocked_unknown.sort(
+            key=lambda n: (_goal_track_rank(n.slug, learning_goal), n.display_order)
+        )
         return unlocked_unknown[0].topic_id
 
     return None
 
 
-def compute_learning_path(db: Session, *, student_id: UUID) -> LearningPathResponse:
+def compute_learning_path(
+    db: Session,
+    *,
+    student_id: UUID,
+    learning_goal: str | None = None,
+) -> LearningPathResponse:
     """Computes student curriculum DAG nodes, lock states, and next priority topic (FR05)."""
+    resolved_goal = learning_goal
+    if resolved_goal is None:
+        resolved_goal = db.scalar(
+            select(StudentProfile.learning_goal).where(StudentProfile.student_id == student_id)
+        )
+
     topics = db.scalars(
         select(Topic)
         .options(selectinload(Topic.prerequisite_links))
@@ -207,7 +249,10 @@ def compute_learning_path(db: Session, *, student_id: UUID) -> LearningPathRespo
     return LearningPathResponse(
         nodes=nodes,
         edges=edges,
-        recommended_next_topic_id=_select_recommended_next_topic_id(nodes),
+        recommended_next_topic_id=_select_recommended_next_topic_id(
+            nodes,
+            learning_goal=resolved_goal,
+        ),
     )
 
 
@@ -238,6 +283,8 @@ def _find_unlocked_unmet_ancestors(
 def _resolve_priority_topics(
     path: LearningPathResponse,
     target_topic_id: UUID | None,
+    *,
+    learning_goal: str | None = None,
 ) -> tuple[list[LearningPathNode], bool, str | None]:
     nodes_by_id = {n.topic_id: n for n in path.nodes}
 
@@ -260,6 +307,7 @@ def _resolve_priority_topics(
             if not n.is_locked and n.mastery_status == MasteryStatus.NEEDS_PRACTICE
         ],
         key=lambda n: (
+            _goal_track_rank(n.slug, learning_goal),
             n.latest_score_percent if n.latest_score_percent is not None else 0.0,
             n.display_order,
         ),
@@ -270,7 +318,7 @@ def _resolve_priority_topics(
             for n in path.nodes
             if not n.is_locked and n.mastery_status == MasteryStatus.UNKNOWN
         ],
-        key=lambda n: n.display_order,
+        key=lambda n: (_goal_track_rank(n.slug, learning_goal), n.display_order),
     )
 
     combined = (unlocked_needs_practice + unlocked_unknown)[:MAX_PRIORITY_TOPICS]
@@ -280,6 +328,7 @@ def _resolve_priority_topics(
     unlocked_all = sorted(
         [n for n in path.nodes if not n.is_locked],
         key=lambda n: (
+            _goal_track_rank(n.slug, learning_goal),
             n.latest_score_percent if n.latest_score_percent is not None else 100.0,
             n.display_order,
         ),
@@ -328,10 +377,15 @@ def generate_student_recommendations(
         preferred_language = SupportedLanguage.EN
         learning_goal = "PYTHON_FUNDAMENTALS"
 
-    path = compute_learning_path(db, student_id=student.user_id)
+    path = compute_learning_path(
+        db,
+        student_id=student.user_id,
+        learning_goal=learning_goal,
+    )
     priority_nodes, fallback_applied, fallback_reason = _resolve_priority_topics(
         path,
         target_topic_id=target_topic_id,
+        learning_goal=learning_goal,
     )
 
     priority_summaries = [

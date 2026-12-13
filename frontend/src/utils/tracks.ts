@@ -1,6 +1,7 @@
 export type SubjectTrackKey =
   | 'all'
   | 'python'
+  | 'come'
   | 'networks'
   | 'matlab'
   | 'italian'
@@ -21,8 +22,8 @@ export const SUBJECT_TRACKS: readonly SubjectTrackMeta[] = [
     key: 'all',
     label: 'All Subjects',
     shortLabel: 'All Subjects',
-    diagnosticCount: 36,
-    topicCount: 18,
+    diagnosticCount: 48,
+    topicCount: 24,
     examTitle: 'Multi-Subject Placement Test',
     slugs: [],
   },
@@ -40,6 +41,22 @@ export const SUBJECT_TRACKS: readonly SubjectTrackMeta[] = [
       'loops',
       'functions',
       'data-structures',
+    ],
+  },
+  {
+    key: 'come',
+    label: 'Computer Engineering Core (COME)',
+    shortLabel: 'COME Core',
+    diagnosticCount: 12,
+    topicCount: 6,
+    examTitle: 'Computer Engineering Placement Test',
+    slugs: [
+      'come-discrete-structures',
+      'come-oop-design',
+      'come-algorithms-dsa',
+      'come-computer-architecture',
+      'come-operating-systems',
+      'come-software-engineering',
     ],
   },
   {
@@ -92,6 +109,19 @@ export function getSubjectTrackMeta(track: SubjectTrackKey): SubjectTrackMeta {
 
 export function inferTrackFromTopic(slugOrName: string): Exclude<SubjectTrackKey, 'all'> {
   const lower = slugOrName.toLowerCase();
+  if (
+    lower.startsWith('come-') ||
+    lower.includes('come 2') ||
+    lower.includes('come 3') ||
+    lower.includes('come software') ||
+    lower.includes('discrete computational') ||
+    lower.includes('object-oriented programming') ||
+    lower.includes('computer organization') ||
+    lower.includes('operating systems') ||
+    lower.includes('software engineering')
+  ) {
+    return 'come';
+  }
   if (lower.startsWith('net-') || lower.includes('computer networks')) {
     return 'networks';
   }
@@ -105,7 +135,8 @@ export function inferTrackFromTopic(slugOrName: string): Exclude<SubjectTrackKey
     lower.startsWith('sql-') ||
     lower.startsWith('git-') ||
     lower.startsWith('cyber-') ||
-    lower.includes('relational databases') ||
+    lower.includes('sql') ||
+    lower.includes('relational database') ||
     lower.includes('linux') ||
     lower.includes('cybersecurity')
   ) {
@@ -116,6 +147,7 @@ export function inferTrackFromTopic(slugOrName: string): Exclude<SubjectTrackKey
 
 export function inferDefaultTrackFromGoal(learningGoal?: string | null): SubjectTrackKey {
   const goal = (learningGoal || '').trim().toUpperCase();
+  if (goal === 'COMPUTER_ENGINEERING_CORE') return 'come';
   if (goal === 'COMPUTER_NETWORKS') return 'networks';
   if (goal === 'MATLAB_ENGINEERING') return 'matlab';
   if (goal === 'ITALIAN_LANGUAGE') return 'italian';
@@ -134,6 +166,9 @@ export function inferDefaultTrackFromGoal(learningGoal?: string | null): Subject
 
 export function describeGoalHeadline(learningGoal?: string | null): string {
   const goal = (learningGoal || '').trim().toUpperCase();
+  if (goal === 'COMPUTER_ENGINEERING_CORE') {
+    return 'Your Doğuş Computer Engineering (COME) core path starts here.';
+  }
   if (goal === 'COMPUTER_NETWORKS') {
     return 'Your Computer Networks Engineering path starts here.';
   }

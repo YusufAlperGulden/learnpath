@@ -198,7 +198,7 @@ export function DashboardPage() {
               <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
                 {nextTopic
                   ? `Up next in your DAG curriculum: ${nextTopic.display_order}. ${nextTopic.name}.`
-                  : 'Explore your prerequisite-aware multi-discipline roadmap across Python, Computer Networks, MATLAB, Italian, and Systems.'}
+                  : 'Explore your prerequisite-aware multi-discipline roadmap across Python, Computer Engineering (COME), Computer Networks, MATLAB, Italian, and Systems.'}
               </p>
               <div className="mt-4 flex flex-wrap items-center gap-2.5">
                 <Link
@@ -460,7 +460,7 @@ export function DashboardPage() {
                       ? latestInProgressResource.title
                       : nextTopic
                         ? `${nextTopic.display_order}. ${nextTopic.name}`
-                        : 'Python Curriculum Path'}
+                        : 'Multi-Discipline Curriculum Path'}
                   </p>
                   <p className="mt-0.5 text-xs text-slate-600">
                     {latestInProgressResource
@@ -592,7 +592,7 @@ export function DashboardPage() {
                 </ResponsiveContainer>
               </div>
               <figcaption className="visually-hidden">
-                Bar chart of latest mastery percentage across Python topics.
+                Bar chart of latest mastery percentage across curriculum topics.
               </figcaption>
             </figure>
 
@@ -630,7 +630,7 @@ export function DashboardPage() {
               Make your next move a confident one.
             </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-700">
-              Take a quick diagnostic or topic quiz to verify your Python mastery and unlock new
+              Take a quick diagnostic or topic quiz to verify your topic mastery and unlock new
               modules.
             </p>
             <Link

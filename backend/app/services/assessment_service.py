@@ -64,6 +64,14 @@ SUBJECT_TRACK_SLUGS: dict[str, tuple[str, ...]] = {
         "git-linux-cli",
         "cyber-network-defense",
     ),
+    "come": (
+        "come-discrete-structures",
+        "come-oop-design",
+        "come-algorithms-dsa",
+        "come-computer-architecture",
+        "come-operating-systems",
+        "come-software-engineering",
+    ),
 }
 
 _DIFFICULTY_ORDER = {

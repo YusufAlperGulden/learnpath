@@ -1,8 +1,13 @@
-"""Curated multi-disciplinary curriculum seed catalog: 18 DAG topics, 138 resources, 114 questions."""
+"""Curated multi-disciplinary curriculum seed catalog: 24 DAG topics, 180 resources, 150 questions."""
 
 from typing import TypedDict
 
 from app.core.enums import AnswerOption, ContentType, DifficultyLevel, SupportedLanguage
+from scripts.dogus_come_seed_catalog import (
+    DOGUS_COME_QUESTIONS_DATA,
+    DOGUS_COME_TOPICS_DATA,
+    build_dogus_come_resources,
+)
 from scripts.multi_domain_seed_catalog import (
     EXTRA_QUESTIONS_DATA,
     EXTRA_TOPICS_DATA,
@@ -104,6 +109,7 @@ TOPICS_DATA: list[TopicSeed] = [
         "prereqs": ["loops", "functions"],
     },
     *EXTRA_TOPICS_DATA,
+    *DOGUS_COME_TOPICS_DATA,
 ]
 
 
@@ -1338,5 +1344,13 @@ def _build_questions() -> list[QuestionSeed]:
     ]
 
 
-RESOURCES_DATA: list[ResourceSeed] = [*_build_resources(), *build_extra_resources()]
-QUESTIONS_DATA: list[QuestionSeed] = [*_build_questions(), *EXTRA_QUESTIONS_DATA]
+RESOURCES_DATA: list[ResourceSeed] = [
+    *_build_resources(),
+    *build_extra_resources(),
+    *build_dogus_come_resources(),
+]
+QUESTIONS_DATA: list[QuestionSeed] = [
+    *_build_questions(),
+    *EXTRA_QUESTIONS_DATA,
+    *DOGUS_COME_QUESTIONS_DATA,
+]

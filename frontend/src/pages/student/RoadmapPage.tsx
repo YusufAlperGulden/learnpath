@@ -17,10 +17,11 @@ import {
 
 const TRACK_COLUMN_INDEX: Record<Exclude<SubjectTrackKey, 'all'>, number> = {
   python: 0,
-  networks: 1,
-  systems: 2,
-  matlab: 3,
-  italian: 4,
+  come: 1,
+  networks: 2,
+  systems: 3,
+  matlab: 4,
+  italian: 5,
 };
 
 export function RoadmapPage() {
@@ -153,7 +154,7 @@ export function RoadmapPage() {
   return (
     <AppLayout
       pageTitle="Multi-Discipline Prerequisite Roadmap"
-      pageSubtitle="Self-study completion tracks your personal study checklist, while exam mastery (>= 70%) unlocks downstream prerequisite topics across Python, Computer Networks, MATLAB, Italian, and Systems."
+      pageSubtitle="Self-study completion tracks your personal study checklist, while exam mastery (>= 70%) unlocks downstream prerequisite topics across Python, Computer Engineering (COME), Computer Networks, MATLAB, Italian, and Systems."
     >
       <div className="mb-4 space-y-3">
         <div

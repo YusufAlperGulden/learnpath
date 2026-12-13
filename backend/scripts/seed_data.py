@@ -1,4 +1,4 @@
-"""Idempotent seed runner for LearnPath curriculum DAG, 138 resources, 114 questions, and demo users."""
+"""Idempotent seed runner for LearnPath curriculum DAG, 180 resources, 150 questions, and demo users."""
 
 from dataclasses import dataclass
 
@@ -31,7 +31,7 @@ class SeedSummary:
 
 
 def seed_database(db: Session) -> SeedSummary:
-    """Populates default accounts, 6 DAG topics, 54 resources, and 42 questions idempotently."""
+    """Populates default accounts, 24 DAG topics, 180 resources, and 150 questions idempotently."""
     existing_topics_cnt = db.scalar(select(func.count()).select_from(Topic)) or 0
     existing_resources_cnt = db.scalar(select(func.count()).select_from(Resource)) or 0
     existing_questions_cnt = db.scalar(select(func.count()).select_from(Question)) or 0

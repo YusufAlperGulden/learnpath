@@ -210,7 +210,7 @@ export function RecommendationsPage() {
       showInlineNav
       eyebrow="Your Personalized Starting Point"
       pageTitle="A clearer path to mastery across every subject."
-      pageSubtitle="Review your placement breakdown and study explainable resources tailored to your unlocked priority gaps across Python, Computer Networks, MATLAB, Italian, and Systems."
+      pageSubtitle="Review your placement breakdown and study explainable resources tailored to your unlocked priority gaps across Python, Computer Engineering (COME), Computer Networks, MATLAB, Italian, and Systems."
     >
       {/* Top 2-Column Placement Results & Topic Breakdown Row (Figma Screen 6) */}
       <div className="mb-7 grid gap-5 lg:grid-cols-12">
@@ -709,7 +709,7 @@ export function RecommendationsPage() {
         <div>
           <p className="text-sm font-bold text-[#14532d]">Your learning path is ready.</p>
           <p className="text-xs text-slate-700">
-            Explore your prerequisite-aware Python curriculum graph and track dual progress.
+            Explore your prerequisite-aware curriculum graph and track dual progress.
           </p>
         </div>
         <Link

@@ -71,7 +71,7 @@ pip install -r requirements.txt
 # Apply the 13-table PostgreSQL schema
 alembic upgrade head
 
-# Seed 6 Python DAG topics, 54 curated resources (en & tr), 42 code questions, and demo users
+# Seed 24 multi-discipline & Doğuş COME DAG topics, 180 curated resources (en & tr), 150 questions, and demo users
 python -m scripts.seed_data
 
 # (Optional) Seed the 48-student interaction cohort (~622 chronological 1–5 ratings) for CF/Hybrid
@@ -112,7 +112,7 @@ LearnPath includes three ready-to-use portable demo modes so classmates and inst
 ### Option A — Present Directly in Any Classroom Browser (GitHub Codespaces)
 1. Open `https://github.com/YusufAlperGulden/learnpath` in Chrome, Firefox, or Edge on any school computer.
 2. Click **Code -> Codespaces -> Create codespace on main** (or `develop`).
-3. `.devcontainer/devcontainer.json` automatically starts PostgreSQL 16, applies the 13-table schema, seeds the 54-resource Python catalog + 48-learner cohort, launches FastAPI (`:8000`) and Vite (`:5173`), and opens the live app in a browser tab.
+3. `.devcontainer/devcontainer.json` automatically starts PostgreSQL 16, applies the 13-table schema, seeds the 180-resource multi-discipline & COME catalog + 48-learner cohort, launches FastAPI (`:8000`) and Vite (`:5173`), and opens the live app in a browser tab.
 
 ### Option B — Deploy a Permanent Public HTTPS Link on Render (`render.yaml`)
 1. Sign in at `https://dashboard.render.com` with your GitHub account.

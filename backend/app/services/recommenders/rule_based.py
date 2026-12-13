@@ -30,6 +30,24 @@ _GOAL_KEYWORDS: dict[str, tuple[str, ...]] = {
     "MATLAB_ENGINEERING": ("matlab", "matrix", "vector", "meshgrid", "plot", "fft", "ode45", "fzero"),
     "ITALIAN_LANGUAGE": ("italian", "pronunciation", "greeting", "essere", "avere", "vorrei", "italiano"),
     "SYSTEMS_AND_SQL": ("sql", "join", "index", "linux", "bash", "chmod", "git", "ssh", "csrf", "argon2"),
+    "COMPUTER_ENGINEERING_CORE": (
+        "come",
+        "discrete",
+        "induction",
+        "oop",
+        "solid",
+        "polymorphism",
+        "algorithm",
+        "heap",
+        "dijkstra",
+        "pipeline",
+        "cache",
+        "scheduling",
+        "deadlock",
+        "paging",
+        "uml",
+        "testing",
+    ),
 }
 
 

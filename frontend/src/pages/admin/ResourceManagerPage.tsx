@@ -250,7 +250,7 @@ export function ResourceManagerPage() {
       variant="sidebar"
       eyebrow="Content Library"
       pageTitle="Learning Resource Management"
-      pageSubtitle="Manage TF-IDF indexed Python resources with duplicate-URL detection and FK-safe soft deactivation."
+      pageSubtitle="Manage TF-IDF indexed curriculum resources with duplicate-URL detection and FK-safe soft deactivation."
       headerActions={
         <>
           <Button onClick={openCreateModal} disabled={topics.length === 0}>
@@ -287,7 +287,7 @@ export function ResourceManagerPage() {
           </div>
           <div>
             <p className="text-2xl font-extrabold text-slate-900">{topics.length}</p>
-            <p className="text-xs font-medium text-slate-500">Python curriculum topics</p>
+            <p className="text-xs font-medium text-slate-500">Curriculum topics</p>
           </div>
         </Card>
 
@@ -416,7 +416,7 @@ export function ResourceManagerPage() {
           {/* Single-Row Horizontal Scrolling Topic Filter Pills (Figma Screen 7) */}
           <div
             role="group"
-            aria-label="Filter resources by Python topic"
+            aria-label="Filter resources by curriculum topic"
             className="lp-tab-scroller mt-4 gap-2 pb-1"
           >
             <button
@@ -464,7 +464,7 @@ export function ResourceManagerPage() {
         ) : (
           <>
             <ResponsiveTable
-              caption="Python learning resource catalog"
+              caption="Curriculum learning resource catalog"
               headers={['Title', 'Type', 'Difficulty', 'Topic', 'URL / Status', 'Actions']}
               className="rounded-none border-0 shadow-none"
             >
@@ -735,7 +735,7 @@ export function ResourceManagerPage() {
             </label>
             <span id="modal-res-desc-hint" className="text-xs text-slate-600">
               Minimum 10 characters ({formState.description.trim().length} entered). Include key
-              Python concepts covered by this resource.
+              concepts covered by this resource.
             </span>
             <textarea
               id="modal-res-desc"

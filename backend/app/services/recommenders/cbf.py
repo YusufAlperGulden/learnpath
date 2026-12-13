@@ -50,6 +50,11 @@ _GOAL_QUERY_EXPANSION: dict[str, str] = {
         "sql relational join group by window indexing acid linux bash pipes chmod ssh "
         "git branching cybersecurity argon2 bola csrf"
     ),
+    "COMPUTER_ENGINEERING_CORE": (
+        "come 211 discrete logic induction graph oop solid polymorphism inheritance "
+        "algorithms bst heap bfs dfs dijkstra architecture pipeline cache operating systems "
+        "scheduling semaphore deadlock paging software engineering uml testing ci cd"
+    ),
 }
 
 
