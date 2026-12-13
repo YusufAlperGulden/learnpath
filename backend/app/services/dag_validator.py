@@ -98,16 +98,15 @@ def apply_question_update(
     payload: QuestionUpdate,
     admin_user_id: UUID,
 ) -> tuple[Question, bool]:
-    """Updates a question while preserving historical TestAttempt/Answer integrity (FR12).
+    """Updates a question while preserving assessment integrity (FR12).
 
-    - If the question has already been answered in any exam AND any substantive field
-      (topic, stem, code snippet, options, answer key, explanation, or difficulty) changes:
-      1. The existing row's content is left untouched and marked `is_active = False`.
-      2. A new row is inserted with `version = old.version + 1` and
-         `previous_question_id = old.question_id`.
-    - Otherwise (unanswered question or status-only toggle), updates the row in place.
+    - Any substantive content change creates a new question version.
+    - The previous version is preserved and marked inactive.
+    - Ongoing exams continue using the original question version.
+    - Historical TestAttempt and Answer records remain unchanged.
+    - Status-only updates do not create a new version.
 
-    Returns `(resulting_question, created_new_version)`.
+    Returns (resulting_question, created_new_version).
     """
     fields_set = payload.model_fields_set
 
@@ -128,22 +127,22 @@ def apply_question_update(
         next_snippet = question.code_snippet
 
     next_opt_a = (
-        payload.option_a.strip()
+        payload.option_a
         if "option_a" in fields_set and payload.option_a is not None
         else question.option_a
     )
     next_opt_b = (
-        payload.option_b.strip()
+        payload.option_b
         if "option_b" in fields_set and payload.option_b is not None
         else question.option_b
     )
     next_opt_c = (
-        payload.option_c.strip()
+        payload.option_c
         if "option_c" in fields_set and payload.option_c is not None
         else question.option_c
     )
     next_opt_d = (
-        payload.option_d.strip()
+        payload.option_d
         if "option_d" in fields_set and payload.option_d is not None
         else question.option_d
     )
@@ -181,9 +180,7 @@ def apply_question_update(
         or next_difficulty != question.difficulty
     )
 
-    answered = is_question_answered(db, question.question_id)
-
-    if answered and substantive_changed:
+    if substantive_changed:
         question.is_active = False
         new_version = Question(
             topic_id=next_topic_id,

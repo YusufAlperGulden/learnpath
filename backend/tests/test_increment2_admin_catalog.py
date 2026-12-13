@@ -1,6 +1,7 @@
 """Increment 2 test suite: DAG cycle updates, soft-deactivation, question versioning, and seed data."""
 
 from datetime import UTC, datetime
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -270,19 +271,25 @@ def test_question_versioning_preserves_historical_answers_on_edit(
     assert q_create.json()["version"] == 1
     assert q_create.json()["is_answered"] is False
 
-    # 2. Editing BEFORE any student answers updates v1 in-place
-    in_place = client.put(
+    # 2. Editing before any student answers creates v2
+    first_edit = client.put(
         f"/api/v1/admin/questions/{v1_id}",
         headers=admin_headers,
         json={"question_text": "What value does `noop()` return in Python?"},
     )
-    assert in_place.status_code == 200
-    assert in_place.json()["question_id"] == v1_id
-    assert in_place.json()["version"] == 1
+    assert first_edit.status_code == 200
+    v2_id = first_edit.json()["question_id"]
+    assert v2_id != v1_id
+    assert first_edit.json()["version"] == 2
+    assert first_edit.json()["previous_question_id"] == v1_id
+    assert first_edit.json()["is_active"] is True
+    assert first_edit.json()["is_answered"] is False
 
-    # 3. Record a student TestAttempt + Answer referencing v1
-    v1_orm = db_session.scalar(select(Question))
-    assert v1_orm is not None
+    # 3. Record a student TestAttempt + Answer referencing v2
+    v2_orm = db_session.scalar(
+        select(Question).where(Question.question_id == UUID(v2_id))
+    )
+    assert v2_orm is not None
     attempt = TestAttempt(
         student_id=student.user_id,
         test_type=TestType.DIAGNOSTIC.value,
@@ -295,16 +302,16 @@ def test_question_versioning_preserves_historical_answers_on_edit(
     db_session.add(
         Answer(
             attempt_id=attempt.attempt_id,
-            question_id=v1_orm.question_id,
+            question_id=v2_orm.question_id,
             selected_option="B",
             is_correct=True,
         )
     )
     db_session.commit()
 
-    # 4. Editing v1 AFTER it was answered must deactivate v1 untouched and mint v2
+    # 4. Editing answered v2 preserves it and creates v3
     versioned = client.put(
-        f"/api/v1/admin/questions/{v1_id}",
+        f"/api/v1/admin/questions/{v2_id}",
         headers=admin_headers,
         json={
             "question_text": "What does `noop()` return when called?",
@@ -314,38 +321,41 @@ def test_question_versioning_preserves_historical_answers_on_edit(
         },
     )
     assert versioned.status_code == 200
-    v2_body = versioned.json()
-    assert v2_body["question_id"] != v1_id
-    assert v2_body["version"] == 2
-    assert v2_body["previous_question_id"] == v1_id
-    assert v2_body["is_active"] is True
-    assert v2_body["is_answered"] is False
-    assert v2_body["correct_option"] == "C"
+    v3_body = versioned.json()
+    assert v3_body["question_id"] not in (v1_id, v2_id)
+    assert v3_body["version"] == 3
+    assert v3_body["previous_question_id"] == v2_id
+    assert v3_body["is_active"] is True
+    assert v3_body["is_answered"] is False
+    assert v3_body["correct_option"] == "C"
 
-    # Verify historical v1 row & student Answer were NOT mutated
+    # Verify historical v2 row & student Answer were NOT mutated
     db_session.expire_all()
-    v1_after = db_session.get(Question, v1_orm.question_id)
-    assert v1_after is not None
-    assert v1_after.is_active is False
-    assert v1_after.version == 1
-    assert v1_after.correct_option == "B"
-    assert v1_after.question_text == "What value does `noop()` return in Python?"
+    v2_after = db_session.get(Question, v2_orm.question_id)
+    assert v2_after is not None
+    assert v2_after.is_active is False
+    assert v2_after.version == 2
+    assert v2_after.correct_option == "B"
+    assert v2_after.question_text == "What value does `noop()` return in Python?"
 
-    historical_answer = db_session.get(Answer, (attempt.attempt_id, v1_orm.question_id))
+    historical_answer = db_session.get(
+        Answer, (attempt.attempt_id, v2_orm.question_id)
+    )
     assert historical_answer is not None
     assert historical_answer.selected_option == "B"
     assert historical_answer.is_correct is True
 
-    # 5. Lineage endpoint returns [v1, v2] in chronological order
+    # 5. Lineage endpoint returns [v1, v2, v3] in chronological order
     lineage_res = client.get(
         f"/api/v1/admin/questions/{v1_id}/lineage",
         headers=admin_headers,
     )
     assert lineage_res.status_code == 200
     lineage_items = lineage_res.json()
-    assert [item["version"] for item in lineage_items] == [1, 2]
-    assert lineage_items[0]["is_answered"] is True
-    assert lineage_items[1]["is_answered"] is False
+    assert [item["version"] for item in lineage_items] == [1, 2, 3]
+    assert lineage_items[0]["is_answered"] is False
+    assert lineage_items[1]["is_answered"] is True
+    assert lineage_items[2]["is_answered"] is False
 
 
 def test_expanded_curriculum_seed_is_complete_and_idempotent(

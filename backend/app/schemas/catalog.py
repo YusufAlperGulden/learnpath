@@ -3,24 +3,25 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
 
 from app.core.enums import AnswerOption, ContentType, DifficultyLevel, SupportedLanguage
 
 
 class ActiveStatusPatch(BaseModel):
     is_active: bool
-
-
 class TopicCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     name: str = Field(min_length=2, max_length=150)
     slug: str = Field(min_length=2, max_length=150, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     description: str = Field(min_length=5)
     display_order: int = Field(default=0, ge=0)
     prerequisite_topic_ids: list[UUID] = Field(default_factory=list)
 
-
 class TopicUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     name: str | None = Field(default=None, min_length=2, max_length=150)
     slug: str | None = Field(
         default=None,
@@ -31,7 +32,6 @@ class TopicUpdate(BaseModel):
     description: str | None = Field(default=None, min_length=5)
     display_order: int | None = Field(default=None, ge=0)
     prerequisite_topic_ids: list[UUID] | None = None
-
 
 class TopicRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -47,6 +47,8 @@ class TopicRead(BaseModel):
 
 
 class ResourceCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     topic_id: UUID
     title: str = Field(min_length=3, max_length=255)
     description: str = Field(min_length=10)
@@ -56,8 +58,9 @@ class ResourceCreate(BaseModel):
     language: SupportedLanguage = SupportedLanguage.EN
     estimated_minutes: int | None = Field(default=None, gt=0, le=600)
 
-
 class ResourceUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     topic_id: UUID | None = None
     title: str | None = Field(default=None, min_length=3, max_length=255)
     description: str | None = Field(default=None, min_length=10)
@@ -99,6 +102,30 @@ class QuestionCreate(BaseModel):
     explanation: str = Field(min_length=5)
     difficulty: DifficultyLevel
 
+    @field_validator(
+        "question_text",
+        "explanation",
+        mode="before",
+    )
+    @classmethod
+    def strip_text_fields(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator(
+        "option_a",
+        "option_b",
+        "option_c",
+        "option_d",
+        mode="before",
+    )
+    @classmethod
+    def validate_options(cls, value):
+        if isinstance(value, str) and not value.strip():
+            raise ValueError("Answer option cannot be blank")
+        return value
+
 
 class QuestionUpdate(BaseModel):
     topic_id: UUID | None = None
@@ -113,6 +140,29 @@ class QuestionUpdate(BaseModel):
     difficulty: DifficultyLevel | None = None
     is_active: bool | None = None
 
+    @field_validator(
+        "question_text",
+        "explanation",
+        mode="before",
+    )
+    @classmethod
+    def strip_text_fields(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator(
+        "option_a",
+        "option_b",
+        "option_c",
+        "option_d",
+        mode="before",
+    )
+    @classmethod
+    def validate_options(cls, value):
+        if isinstance(value, str) and not value.strip():
+            raise ValueError("Answer option cannot be blank")
+        return value
 
 class QuestionAdminRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)

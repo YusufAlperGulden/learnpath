@@ -51,7 +51,7 @@ Synchronized across:
 | **`FR09`** | Student | Submit `1..5` usefulness rating and optional text comment (`feedback`, unique per `(student_id, resource_id)`). |
 | **`FR10`** | Admin | Resource CRUD (`title`, mandatory TF-IDF `description`, unique `external_url`, `topic_id`, `content_type`, `difficulty`, `language`, `estimated_minutes`), duplicate URL `409` alert with edit link (`Scenario 3 — 4a`), and FK-safe soft deactivation (`is_active = False`). |
 | **`FR11`** | Admin | Create/edit/delete Python curriculum topics and directed prerequisites while pure-Python DFS rejects self-references and cycles (`HTTP 400`). |
-| **`FR12`** | Admin | Question bank CRUD (`question_text`, optional `code_snippet`, `option_a..d`, `correct_option`, `explanation`, `difficulty`); editing an answered question preserves the old row untouched (`is_active = False`) and creates `version + 1` with `previous_question_id`. |
+| **`FR12`** | Admin | Question bank CRUD (`question_text`, optional `code_snippet`, `option_a..d`, `correct_option`, `explanation`, `difficulty`); any substantive question change preserves the previous version, marks it inactive (`is_active = False`), and creates `version + 1` with `previous_question_id`. Ongoing and completed assessments retain their original question versions. Status-only updates do not create a new version. |
 
 ---
 
