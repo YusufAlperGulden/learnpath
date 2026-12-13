@@ -1,13 +1,16 @@
 from uuid import UUID
 
 from app.models.catalog import Question
-from tests.test_foundation import client, db_session
+from tests.test_foundation import client, db_session  # noqa: F401
 from tests.test_increment2_admin_catalog import (
     _create_admin_and_student,
 )
 
 
-def test_question_options_preserve_whitespace(client, db_session):
+def test_question_options_preserve_whitespace(
+    client,  # noqa: F811
+    db_session,  # noqa: F811
+):
     _, admin_headers, _ = _create_admin_and_student(db_session)
 
     topic = client.post(
@@ -83,7 +86,8 @@ def test_question_options_preserve_whitespace(client, db_session):
 
 
 def test_mid_exam_edit_preserves_original_correct_answer(
-    client, db_session
+    client,  # noqa: F811
+    db_session,  # noqa: F811
 ):
     from app.core.enums import UserRole
     from app.core.security import create_access_token

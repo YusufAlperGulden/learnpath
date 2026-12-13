@@ -2,14 +2,13 @@ import pytest
 from pydantic import ValidationError
 
 from app.schemas.catalog import (
-    TopicCreate,
-    TopicUpdate,
-    ResourceCreate,
-    ResourceUpdate,
     QuestionCreate,
     QuestionUpdate,
+    ResourceCreate,
+    ResourceUpdate,
+    TopicCreate,
+    TopicUpdate,
 )
-
 
 TOPIC_ID = "00000000-0000-0000-0000-000000000001"
 
