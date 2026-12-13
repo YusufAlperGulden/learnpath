@@ -232,6 +232,20 @@ export interface AssessmentAttemptDetail extends AssessmentAttemptSummary {
   answers: AnswerReviewItem[];
 }
 
+export interface StudyCoachInsight {
+  topic_name: string | null;
+  evidence: string;
+  observation: string;
+  next_step: string;
+}
+
+export interface StudyCoachResponse {
+  attempt_id: string;
+  provider: 'gemini' | 'deterministic';
+  notice: string | null;
+  insights: StudyCoachInsight[];
+}
+
 // Student Learning Path & Recommendation Contracts
 
 export interface LearningPathNode {

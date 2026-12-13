@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Compass,
   MinusCircle,
+  Sparkles,
   XCircle,
 } from 'lucide-react';
 import { studentApi } from '../../api/student';
@@ -134,6 +135,10 @@ export function AnswerReviewPage() {
     queryKey: ['attempt-detail', attemptId],
     queryFn: () => studentApi.getAttemptDetail(attemptId!),
     enabled: Boolean(attemptId),
+  });
+
+  const studyCoachMutation = useMutation({
+    mutationFn: () => studentApi.getStudyCoachFeedback(attemptId!),
   });
 
   const stats = useMemo(() => {
@@ -266,6 +271,64 @@ export function AnswerReviewPage() {
               </span>
             ))}
           </div>
+
+          <Card className="space-y-4 rounded-2xl border-[#b9d8c5] bg-[#f6f8f7] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+                  <Sparkles aria-hidden="true" className="h-5 w-5 text-[#14532d]" />
+                  Optional Study Coach
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  Generate evidence-based observations and suggested next steps from this result.
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                isLoading={studyCoachMutation.isPending}
+                disabled={studyCoachMutation.isPending || studyCoachMutation.isSuccess}
+                onClick={() => studyCoachMutation.mutate()}
+              >
+                Generate feedback
+              </Button>
+            </div>
+
+            <p className="text-xs leading-relaxed text-slate-600">
+              Only if you choose to generate feedback, LearnPath sends a de-identified summary of
+              your scores, answer counts, previous topic scores, and resource activity totals to
+              Google Gemini. It does not send your name, email, question text, answer choices, or
+              written comments. AI feedback cannot change grading or unlock topics.
+            </p>
+
+            {studyCoachMutation.isError ? (
+              <p role="alert" className="text-sm text-red-800">
+                Study Coach feedback could not be loaded. Your assessment results are still saved.
+              </p>
+            ) : null}
+
+            {studyCoachMutation.data ? (
+              <div className="space-y-3" aria-live="polite">
+                <p className="text-sm text-slate-600">{studyCoachMutation.data.notice}</p>
+                {studyCoachMutation.data.insights.map((insight, index) => (
+                  <div
+                    key={`${insight.topic_name ?? 'activity'}-${index}`}
+                    className="space-y-2 rounded-xl border border-[#dce6df] bg-white p-4"
+                  >
+                    {insight.topic_name ? (
+                      <p className="font-semibold text-slate-900">{insight.topic_name}</p>
+                    ) : null}
+                    <p className="text-sm text-slate-800">{insight.observation}</p>
+                    <p className="text-xs leading-relaxed text-slate-600">
+                      <strong>Evidence:</strong> {insight.evidence}
+                    </p>
+                    <p className="text-sm text-[#14532d]">
+                      <strong>Next step:</strong> {insight.next_step}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </Card>
 
           {/* Filter Pills */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2eae5] pb-3">
