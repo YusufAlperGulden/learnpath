@@ -206,7 +206,10 @@ def test_mid_exam_edit_preserves_original_correct_answer(
 def test_competing_question_edits_only_create_one_next_version(
     client,  # noqa: F811
     db_session,  # noqa: F811
+    monkeypatch,
 ):
+    from sqlalchemy.dialects import postgresql
+
     _, admin_headers, _ = _create_admin_and_student(db_session)
 
     topic = client.post(
@@ -240,6 +243,19 @@ def test_competing_question_edits_only_create_one_next_version(
     assert created.status_code == 201
     original_id = created.json()["question_id"]
 
+    original_scalar = db_session.scalar
+    question_queries = []
+
+    def capture_question_query(statement, *args, **kwargs):
+        if (
+            statement.column_descriptions
+            and statement.column_descriptions[0].get("entity") is Question
+        ):
+            question_queries.append(statement)
+        return original_scalar(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db_session, "scalar", capture_question_query)
+
     first_edit = client.put(
         f"/api/v1/admin/questions/{original_id}",
         headers=admin_headers,
@@ -253,6 +269,10 @@ def test_competing_question_edits_only_create_one_next_version(
 
     assert first_edit.status_code == 200
     assert first_edit.json()["version"] == 2
+    assert any(
+        "FOR UPDATE" in str(statement.compile(dialect=postgresql.dialect()))
+        for statement in question_queries
+    )
     assert competing_edit.status_code == 409
 
     versions = db_session.query(Question).filter(
@@ -260,7 +280,6 @@ def test_competing_question_edits_only_create_one_next_version(
     )
     assert versions.count() == 1
     assert versions.one().question_text == "Which value is now first?"
-
 
 def test_superseded_question_version_cannot_be_edited_or_reactivated(
     client,  # noqa: F811
