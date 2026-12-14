@@ -643,9 +643,25 @@ def update_question(
     current_admin: Annotated[User, Depends(require_admin)],
     db: Annotated[Session, Depends(get_db)],
 ) -> QuestionAdminRead:
-    question = db.get(Question, question_id)
+    question = db.scalar(
+        select(Question)
+        .where(Question.question_id == question_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if question is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found.")
+
+    has_successor = db.scalar(
+        select(Question.question_id)
+        .where(Question.previous_question_id == question_id)
+        .limit(1)
+    )
+    if has_successor is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Superseded question versions cannot be edited.",
+        )
 
     if (
         "topic_id" in payload.model_fields_set
