@@ -260,3 +260,83 @@ def test_competing_question_edits_only_create_one_next_version(
     )
     assert versions.count() == 1
     assert versions.one().question_text == "Which value is now first?"
+
+
+def test_superseded_question_version_cannot_be_edited_or_reactivated(
+    client,  # noqa: F811
+    db_session,  # noqa: F811
+):
+    _, admin_headers, _ = _create_admin_and_student(db_session)
+
+    topic = client.post(
+        "/api/v1/admin/topics",
+        headers=admin_headers,
+        json={
+            "name": "Version History",
+            "slug": "version-history",
+            "description": "Questions with immutable version history.",
+            "display_order": 1,
+            "prerequisite_topic_ids": [],
+        },
+    )
+    assert topic.status_code == 201
+
+    created = client.post(
+        "/api/v1/admin/questions",
+        headers=admin_headers,
+        json={
+            "topic_id": topic.json()["topic_id"],
+            "question_text": "Which version is first?",
+            "option_a": "A",
+            "option_b": "B",
+            "option_c": "C",
+            "option_d": "D",
+            "correct_option": "A",
+            "explanation": "A is first.",
+            "difficulty": "BEGINNER",
+        },
+    )
+    assert created.status_code == 201
+    v1_id = created.json()["question_id"]
+
+    v2 = client.put(
+        f"/api/v1/admin/questions/{v1_id}",
+        headers=admin_headers,
+        json={"question_text": "Which version is second?"},
+    )
+    assert v2.status_code == 200
+    v2_id = v2.json()["question_id"]
+
+    v3 = client.put(
+        f"/api/v1/admin/questions/{v2_id}",
+        headers=admin_headers,
+        json={"question_text": "Which version is third?"},
+    )
+    assert v3.status_code == 200
+
+    stale_edit = client.put(
+        f"/api/v1/admin/questions/{v1_id}",
+        headers=admin_headers,
+        json={"question_text": "A stale sibling version"},
+    )
+    stale_reactivation = client.put(
+        f"/api/v1/admin/questions/{v1_id}",
+        headers=admin_headers,
+        json={"is_active": True},
+    )
+
+    assert stale_edit.status_code == 409
+    assert stale_reactivation.status_code == 409
+
+    db_session.expire_all()
+    versions = db_session.query(Question).order_by(Question.version).all()
+    assert [(question.version, question.is_active) for question in versions] == [
+        (1, False),
+        (2, False),
+        (3, True),
+    ]
+    assert [question.previous_question_id for question in versions] == [
+        None,
+        UUID(v1_id),
+        UUID(v2_id),
+    ]

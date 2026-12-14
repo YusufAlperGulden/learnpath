@@ -112,6 +112,9 @@ def apply_question_update(
 
     Returns (resulting_question, created_new_version).
     """
+    if not question.is_active:
+        raise QuestionVersionConflictError
+
     fields_set = payload.model_fields_set
 
     next_topic_id = (
@@ -185,8 +188,6 @@ def apply_question_update(
     )
 
     if substantive_changed:
-        if not question.is_active:
-            raise QuestionVersionConflictError
         question.is_active = False
         new_version = Question(
             topic_id=next_topic_id,
