@@ -96,6 +96,41 @@ def is_question_answered(db: Session, question_id: UUID) -> bool:
     return bool(count and count > 0)
 
 
+def is_latest_question_version(db: Session, question: Question) -> bool:
+    """Returns whether `question` is the sole leaf in its version lineage."""
+    root = question
+    ancestors: set[UUID] = {question.question_id}
+    while root.previous_question_id is not None:
+        parent_id = root.previous_question_id
+        if parent_id in ancestors:
+            return False
+        parent = db.get(Question, parent_id)
+        if parent is None:
+            break
+        ancestors.add(parent.question_id)
+        root = parent
+
+    frontier = [root]
+    visited: set[UUID] = set()
+    leaf_id = root.question_id
+    while frontier:
+        parent = frontier.pop()
+        if parent.question_id in visited:
+            return False
+        visited.add(parent.question_id)
+        children = db.scalars(
+            select(Question).where(Question.previous_question_id == parent.question_id)
+        ).all()
+        if len(children) > 1:
+            return False
+        if children:
+            child = children[0]
+            leaf_id = child.question_id
+            frontier.append(child)
+
+    return leaf_id == question.question_id
+
+
 def apply_question_update(
     db: Session,
     question: Question,
@@ -112,9 +147,6 @@ def apply_question_update(
 
     Returns (resulting_question, created_new_version).
     """
-    if not question.is_active:
-        raise QuestionVersionConflictError
-
     fields_set = payload.model_fields_set
 
     next_topic_id = (
@@ -188,6 +220,10 @@ def apply_question_update(
     )
 
     if substantive_changed:
+        if not question.is_active or not is_latest_question_version(db, question):
+            raise QuestionVersionConflictError(
+                "Only the active latest question version can be edited."
+            )
         question.is_active = False
         new_version = Question(
             topic_id=next_topic_id,
@@ -208,6 +244,11 @@ def apply_question_update(
         db.add(new_version)
         db.flush()
         return new_version, True
+
+    if next_is_active and not question.is_active and not is_latest_question_version(db, question):
+        raise QuestionVersionConflictError(
+            "A superseded question version cannot be reactivated."
+        )
 
     question.topic_id = next_topic_id
     question.question_text = next_text

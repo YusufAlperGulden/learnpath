@@ -10,6 +10,20 @@ jobs:
   backend-quality-and-tests:
     name: Backend Lint, Migration DDL & Pytest
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: learnpath
+          POSTGRES_PASSWORD: learnpath_ci_pass
+          POSTGRES_DB: learnpath_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -29,6 +43,8 @@ jobs:
       - name: Verify Alembic PostgreSQL 16 DDL generation
         run: alembic upgrade head --sql > /dev/null
       - name: Run full Pytest suite (Increments 1-6)
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://learnpath:learnpath_ci_pass@127.0.0.1:5432/learnpath_test
         run: pytest -v
 
   frontend-typecheck-and-build:

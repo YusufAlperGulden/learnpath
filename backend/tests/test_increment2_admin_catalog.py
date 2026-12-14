@@ -285,6 +285,38 @@ def test_question_versioning_preserves_historical_answers_on_edit(
     assert first_edit.json()["is_active"] is True
     assert first_edit.json()["is_answered"] is False
 
+    # Status-only updates retain the same version and question ID.
+    deactivated = client.put(
+        f"/api/v1/admin/questions/{v2_id}",
+        headers=admin_headers,
+        json={"is_active": False},
+    )
+    assert deactivated.status_code == 200
+    assert deactivated.json()["question_id"] == v2_id
+    assert deactivated.json()["version"] == 2
+    reactivated = client.put(
+        f"/api/v1/admin/questions/{v2_id}",
+        headers=admin_headers,
+        json={"is_active": True},
+    )
+    assert reactivated.status_code == 200
+    assert reactivated.json()["question_id"] == v2_id
+    assert reactivated.json()["version"] == 2
+
+    # A substantive edit to superseded v1 must not create another v2 branch.
+    stale_edit = client.put(
+        f"/api/v1/admin/questions/{v1_id}",
+        headers=admin_headers,
+        json={"question_text": "A later edit to the obsolete version."},
+    )
+    assert stale_edit.status_code == 409
+    lineage_after_stale_edit = client.get(
+        f"/api/v1/admin/questions/{v1_id}/lineage",
+        headers=admin_headers,
+    )
+    assert [item["version"] for item in lineage_after_stale_edit.json()] == [1, 2]
+    assert [item["is_active"] for item in lineage_after_stale_edit.json()] == [False, True]
+
     # 3. Record a student TestAttempt + Answer referencing v2
     v2_orm = db_session.scalar(
         select(Question).where(Question.question_id == UUID(v2_id))

@@ -31,6 +31,7 @@ from app.services.dag_validator import (
     DAGCycleError,
     QuestionVersionConflictError,
     apply_question_update,
+    is_latest_question_version,
     is_question_answered,
     notify_catalog_changed,
     validate_prerequisite_dag,
@@ -668,10 +669,8 @@ def update_question(
             admin_user_id=current_admin.user_id,
         )
     except QuestionVersionConflictError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Question was updated by another request. Reload it before editing.",
-        ) from exc
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     db.commit()
     db.refresh(updated_question)
     topic = db.get(Topic, updated_question.topic_id)
@@ -700,9 +699,25 @@ def patch_question_status(
     payload: ActiveStatusPatch,
     db: Annotated[Session, Depends(get_db)],
 ) -> QuestionAdminRead:
-    question = db.get(Question, question_id)
+    question = db.scalar(
+        select(Question)
+        .where(Question.question_id == question_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if question is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found.")
+
+    if (
+        payload.is_active
+        and not question.is_active
+        and not is_latest_question_version(db, question)
+    ):
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A superseded question version cannot be reactivated.",
+        )
 
     question.is_active = payload.is_active
     db.commit()
