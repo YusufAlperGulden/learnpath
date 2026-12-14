@@ -108,10 +108,10 @@ export function AdminQuestionsSection({
         topic_id: formState.topic_id,
         question_text: formState.question_text.trim(),
         code_snippet: formState.code_snippet.trim() ? formState.code_snippet : null,
-        option_a: formState.option_a.trim(),
-        option_b: formState.option_b.trim(),
-        option_c: formState.option_c.trim(),
-        option_d: formState.option_d.trim(),
+        option_a: formState.option_a,
+        option_b: formState.option_b,
+        option_c: formState.option_c,
+        option_d: formState.option_d,
         correct_option: formState.correct_option,
         explanation: formState.explanation.trim(),
         difficulty: formState.difficulty,
@@ -206,8 +206,8 @@ export function AdminQuestionsSection({
             Versioned Question Pool &amp; Solution Explanations
           </h2>
           <p className="text-xs text-slate-600">
-            Editing a question already answered in any exam preserves the old row untouched and
-            opens <code>version + 1</code> automatically.
+            Editing question content preserves the previous version, protects ongoing and completed exams,
+            and automatically creates <code>version + 1</code>.
           </p>
         </div>
         <Button onClick={openCreateModal} disabled={topics.length === 0}>
@@ -450,12 +450,14 @@ export function AdminQuestionsSection({
           onSubmit={handleSubmit}
           className="space-y-4"
         >
-          {editingQuestion?.is_answered ? (
+          {editingQuestion ? (
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
-              <strong>Immutable Exam History Active (FR12):</strong> Students have already answered{' '}
-              <code>v{editingQuestion.version}</code>. Saving content edits will mark{' '}
-              <code>v{editingQuestion.version}</code> inactive without altering past exam records
-              and automatically create <code>v{editingQuestion.version + 1}</code>.
+              <strong>Question Version Protection (FR12):</strong>{' '}
+              Saving content changes will mark{' '}
+              <code>v{editingQuestion.version}</code> inactive
+              while preserving ongoing and completed exams,
+              and automatically create{' '}
+              <code>v{editingQuestion.version + 1}</code>.
             </div>
           ) : null}
 
@@ -597,9 +599,7 @@ export function AdminQuestionsSection({
             </Button>
             <Button type="submit" isLoading={saveMutation.isPending}>
               {editingQuestion
-                ? editingQuestion.is_answered
-                  ? `Save as v${editingQuestion.version + 1}`
-                  : 'Save changes'
+                ? 'Save changes'
                 : 'Create question'}
             </Button>
           </div>
