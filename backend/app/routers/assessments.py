@@ -16,12 +16,14 @@ from app.schemas.assessment import (
     AssessmentQuestionsResponse,
     AssessmentSubmitRequest,
 )
+from app.schemas.study_coach import StudyCoachResponse
 from app.services.assessment_service import (
     get_student_attempt_detail,
     list_student_attempts,
     prepare_assessment_questions,
     submit_assessment_atomic,
 )
+from app.services.study_coach_service import generate_study_coach_feedback
 
 router = APIRouter(
     prefix="/assessments",
@@ -76,6 +78,19 @@ def get_attempt_detail(
     db: Annotated[Session, Depends(get_db)],
 ) -> AssessmentAttemptDetailResponse:
     return get_student_attempt_detail(
+        db,
+        student_id=current_student.user_id,
+        attempt_id=attempt_id,
+    )
+
+
+@router.post("/attempts/{attempt_id}/study-coach", response_model=StudyCoachResponse)
+def get_study_coach_feedback(
+    attempt_id: UUID,
+    current_student: Annotated[User, Depends(require_student)],
+    db: Annotated[Session, Depends(get_db)],
+) -> StudyCoachResponse:
+    return generate_study_coach_feedback(
         db,
         student_id=current_student.user_id,
         attempt_id=attempt_id,

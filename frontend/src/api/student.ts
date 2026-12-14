@@ -13,6 +13,7 @@ import type {
   ResourceProgressRead,
   ResourceProgressStatus,
   StudyResourceHistoryItem,
+  StudyCoachResponse,
   TestType,
   TopicProgressRead,
 } from '../types/api';
@@ -48,6 +49,13 @@ export const studentApi = {
 
   getAttemptDetail: async (attemptId: string): Promise<AssessmentAttemptDetail> =>
     (await apiClient.get<AssessmentAttemptDetail>(`/assessments/attempts/${attemptId}`)).data,
+
+  getStudyCoachFeedback: async (attemptId: string): Promise<StudyCoachResponse> =>
+    (
+      await apiClient.post<StudyCoachResponse>(
+        `/assessments/attempts/${attemptId}/study-coach`,
+      )
+    ).data,
 
   // Recommendations
   getRecommendations: async (params: {

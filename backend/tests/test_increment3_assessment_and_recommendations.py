@@ -39,7 +39,7 @@ def test_stateless_question_delivery_hides_answers_and_writes_zero_draft_rows(
     assert res.status_code == 200
     body = res.json()
     assert body["test_type"] == "DIAGNOSTIC"
-    assert len(body["questions"]) == 48  # 2 stratified questions across 24 topics
+    assert len(body["questions"]) == 40  # capped at DIAGNOSTIC_MAX_QUESTIONS = 40 across 42+ topics
 
     # Strict FR03 check: answer key & explanation must NEVER appear before submission
     raw_text = res.text
@@ -195,8 +195,8 @@ def test_atomic_submit_skipped_answers_idempotency_mid_exam_edit_and_latency_bud
 
     assert submit_res.status_code == 200
     detail = submit_res.json()
-    # 2 correct out of 48 = 4.17%
-    assert detail["overall_score_percent"] == 4.17
+    # 1 correct (Variables round-0 item) out of 40 DIAGNOSTIC_MAX_QUESTIONS = 2.5%
+    assert detail["overall_score_percent"] == 2.5
     assert any(a["is_skipped"] and a["selected_option"] is None for a in detail["answers"])
     assert all("explanation" in a and a["explanation"] for a in detail["answers"])
 
@@ -208,7 +208,7 @@ def test_atomic_submit_skipped_answers_idempotency_mid_exam_edit_and_latency_bud
             else Answer.selected_option.is_(None)
         )
     ).all()
-    assert len(skipped_db_rows) == 45
+    assert len(skipped_db_rows) == 38
     assert all(row.is_correct is False for row in skipped_db_rows)
 
     # Idempotency check: submitting the exact same payload twice does NOT duplicate TestAttempt
@@ -459,7 +459,7 @@ def test_cold_start_goal_prioritizes_selected_track_topics_before_diagnostic(
     assert prof_come.status_code == 200
 
     come_discrete = db_session.scalar(
-        select(Topic).where(Topic.slug == "come-discrete-structures")
+        select(Topic).where(Topic.slug == "come211-logic-proofs")
     )
     assert come_discrete is not None
 

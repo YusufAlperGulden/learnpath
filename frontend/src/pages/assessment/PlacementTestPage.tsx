@@ -20,6 +20,7 @@ import {
 import { extractApiErrorMessage } from '../../api/admin';
 import { studentApi } from '../../api/student';
 import { AppLayout } from '../../components/layout/AppLayout';
+import { DogusCourseSelect } from '../../components/student/DogusCourseSelect';
 import {
   Badge,
   Button,
@@ -32,6 +33,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import {
   SUBJECT_TRACKS,
+  getCourseCodesForSlug,
   getSubjectTrackMeta,
   parseSubjectTrack,
   type SubjectTrackKey,
@@ -95,6 +97,11 @@ export function PlacementTestPage() {
 
   const unlockedTopics = useMemo(
     () => (pathData?.nodes ?? []).filter((n) => !n.is_locked),
+    [pathData],
+  );
+
+  const slugByTopicId = useMemo(
+    () => new Map((pathData?.nodes ?? []).map((n) => [n.topic_id, n.slug])),
     [pathData],
   );
 
@@ -425,43 +432,51 @@ export function PlacementTestPage() {
           </div>
 
           {queryType === 'DIAGNOSTIC' ? (
-            <div
-              role="group"
-              aria-label="Diagnostic subject track"
-              className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5"
-            >
-              <span className="mr-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Subject Track:
-              </span>
-              {SUBJECT_TRACKS.map((tr) => {
-                const selected = queryTrack === tr.key;
-                return (
-                  <button
-                    key={tr.key}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => switchMode('DIAGNOSTIC', undefined, tr.key)}
-                    className={cn(
-                      'inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors',
-                      selected
-                        ? 'border-[#14532d] bg-[#e6f2eb] text-[#14532d] shadow-2xs'
-                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-[#14532d]/40 hover:bg-white',
-                    )}
-                  >
-                    <span>{tr.shortLabel}</span>
-                    <span
+            <div className="space-y-3 border-t border-slate-100 pt-2.5">
+              <div
+                role="group"
+                aria-label="Diagnostic subject track"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                <span className="mr-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Subject Track:
+                </span>
+                {SUBJECT_TRACKS.map((tr) => {
+                  const selected = queryTrack === tr.key;
+                  return (
+                    <button
+                      key={tr.key}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => switchMode('DIAGNOSTIC', undefined, tr.key)}
                       className={cn(
-                        'rounded-full px-1.5 py-0.2 text-[10px] font-bold',
+                        'inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors',
                         selected
-                          ? 'bg-[#14532d] text-white'
-                          : 'bg-slate-200/80 text-slate-600',
+                          ? 'border-[#14532d] bg-[#e6f2eb] text-[#14532d] shadow-2xs'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-[#14532d]/40 hover:bg-white',
                       )}
                     >
-                      {tr.diagnosticCount}Q
-                    </span>
-                  </button>
-                );
-              })}
+                      <span>{tr.shortLabel}</span>
+                      <span
+                        className={cn(
+                          'rounded-full px-1.5 py-0.2 text-[10px] font-bold',
+                          selected
+                            ? 'bg-[#14532d] text-white'
+                            : 'bg-slate-200/80 text-slate-600',
+                        )}
+                      >
+                        {tr.diagnosticCount}Q
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <DogusCourseSelect
+                value={queryTrack}
+                onChange={(next) => switchMode('DIAGNOSTIC', undefined, next)}
+                className="w-full sm:max-w-md"
+              />
             </div>
           ) : null}
         </div>
@@ -542,7 +557,16 @@ export function PlacementTestPage() {
             {/* Single-Question Centered Card (Figma Screen 4) */}
             <Card className="rounded-2xl border-[#dce6df] p-6 shadow-xs sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Badge tone="info">Topic: {activeQuestion.topic_name}</Badge>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {getCourseCodesForSlug(slugByTopicId.get(activeQuestion.topic_id)).map(
+                    (code) => (
+                      <Badge key={code} tone="success">
+                        {code}
+                      </Badge>
+                    ),
+                  )}
+                  <Badge tone="info">Topic: {activeQuestion.topic_name}</Badge>
+                </div>
                 <span className="text-xs font-bold uppercase tracking-widest text-slate-400">
                   Question {String(currentIndex + 1).padStart(2, '0')}
                 </span>

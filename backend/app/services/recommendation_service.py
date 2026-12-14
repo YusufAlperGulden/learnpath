@@ -19,7 +19,7 @@ from app.core.enums import (
     SupportedLanguage,
 )
 from app.core.logging_config import get_logger
-from app.models.catalog import Resource, Topic
+from app.models.catalog import Resource, Topic, TopicPrerequisite
 from app.models.progress import Feedback, ResourceProgress, SavedResource, TopicProgress
 from app.models.user import StudentProfile, User
 from app.schemas.recommendation import (
@@ -48,6 +48,7 @@ from app.services.recommenders import (
     RuleBasedRecommender,
     StudentRecommendationContext,
 )
+from scripts.dogus.course_registry import program_track
 
 logger = get_logger("recommendations")
 
@@ -100,20 +101,26 @@ register_catalog_invalidation_hook(invalidate_tfidf_cache)
 def _get_or_fit_cached_cbf(db: Session) -> ContentBasedRecommender:
     global _cached_cbf, _cached_cbf_signature
 
-    active_rows = db.scalars(
-        select(Resource)
-        .options(selectinload(Resource.topic))
+    active_ids = db.scalars(
+        select(Resource.resource_id)
         .where(Resource.is_active.is_(True))
         .order_by(Resource.resource_id.asc())
     ).all()
 
     sig = (
         get_catalog_generation(),
-        tuple(str(r.resource_id) for r in active_rows),
+        tuple(str(rid) for rid in active_ids),
     )
     with _cbf_cache_lock:
         if _cached_cbf is not None and _cached_cbf_signature == sig:
             return _cached_cbf
+
+    active_rows = db.scalars(
+        select(Resource)
+        .options(selectinload(Resource.topic))
+        .where(Resource.is_active.is_(True))
+        .order_by(Resource.resource_id.asc())
+    ).all()
 
     corpus = [
         CandidateResource(
@@ -128,6 +135,7 @@ def _get_or_fit_cached_cbf(db: Session) -> ContentBasedRecommender:
             difficulty=DifficultyLevel(r.difficulty),
             language=SupportedLanguage(r.language),
             estimated_minutes=r.estimated_minutes,
+            topic_slug=r.topic.slug if r.topic else "",
         )
         for r in active_rows
     ]
@@ -196,33 +204,53 @@ def compute_learning_path(
             select(StudentProfile.learning_goal).where(StudentProfile.student_id == student_id)
         )
 
-    topics = db.scalars(
-        select(Topic)
-        .options(selectinload(Topic.prerequisite_links))
-        .order_by(Topic.display_order.asc(), Topic.name.asc())
+    topic_rows = db.execute(
+        select(
+            Topic.topic_id,
+            Topic.name,
+            Topic.slug,
+            Topic.description,
+            Topic.display_order,
+        ).order_by(Topic.display_order.asc(), Topic.name.asc())
     ).all()
-    progress_rows = db.scalars(
-        select(TopicProgress).where(TopicProgress.student_id == student_id)
+    prereq_rows = db.execute(
+        select(
+            TopicPrerequisite.topic_id,
+            TopicPrerequisite.prerequisite_topic_id,
+        )
+    ).all()
+    prereqs_by_topic: dict[UUID, list[UUID]] = {}
+    for t_id, p_id in prereq_rows:
+        prereqs_by_topic.setdefault(t_id, []).append(p_id)
+
+    progress_rows = db.execute(
+        select(
+            TopicProgress.topic_id,
+            TopicProgress.is_manually_completed,
+            TopicProgress.latest_score_percent,
+            TopicProgress.mastery_status,
+        ).where(TopicProgress.student_id == student_id)
     ).all()
     progress_by_topic = {row.topic_id: row for row in progress_rows}
 
     nodes: list[LearningPathNode] = []
     edges: list[LearningPathEdge] = []
 
-    for topic in topics:
+    for topic in topic_rows:
+        prereq_ids = prereqs_by_topic.get(topic.topic_id, [])
         unmet_prereqs = [
-            link.prerequisite_topic_id
-            for link in topic.prerequisite_links
+            prereq_id
+            for prereq_id in prereq_ids
             if (
-                progress_by_topic.get(link.prerequisite_topic_id) is None
-                or progress_by_topic[link.prerequisite_topic_id].mastery_status
+                progress_by_topic.get(prereq_id) is None
+                or progress_by_topic[prereq_id].mastery_status
                 != MasteryStatus.MASTERED.value
             )
         ]
-        for link in topic.prerequisite_links:
+        for prereq_id in prereq_ids:
             edges.append(
                 LearningPathEdge(
-                    prerequisite_topic_id=link.prerequisite_topic_id,
+                    prerequisite_topic_id=prereq_id,
                     topic_id=topic.topic_id,
                 )
             )
@@ -283,8 +311,7 @@ def _find_unlocked_unmet_ancestors(
 def _resolve_priority_topics(
     path: LearningPathResponse,
     target_topic_id: UUID | None,
-    *,
-    learning_goal: str | None = None,
+    learning_goal: str = "",
 ) -> tuple[list[LearningPathNode], bool, str | None]:
     nodes_by_id = {n.topic_id: n for n in path.nodes}
 
@@ -300,6 +327,14 @@ def _resolve_priority_topics(
             return prereq_nodes, True, "prerequisite_not_mastered"
         return [target], False, None
 
+    goal_key = learning_goal.strip().upper()
+    if goal_key == "DOGUS_COMPUTER_ENGINEERING":
+        dogus_slugs = set(program_track())
+    elif goal_key == "COMPUTER_ENGINEERING_CORE":
+        dogus_slugs = set(SUBJECT_TRACK_SLUGS["come"])
+    else:
+        dogus_slugs = set()
+
     unlocked_needs_practice = sorted(
         [
             n
@@ -309,6 +344,7 @@ def _resolve_priority_topics(
         key=lambda n: (
             _goal_track_rank(n.slug, learning_goal),
             n.latest_score_percent if n.latest_score_percent is not None else 0.0,
+            0 if dogus_slugs and n.slug in dogus_slugs else 1,
             n.display_order,
         ),
     )
@@ -318,7 +354,11 @@ def _resolve_priority_topics(
             for n in path.nodes
             if not n.is_locked and n.mastery_status == MasteryStatus.UNKNOWN
         ],
-        key=lambda n: (_goal_track_rank(n.slug, learning_goal), n.display_order),
+        key=lambda n: (
+            _goal_track_rank(n.slug, learning_goal),
+            0 if dogus_slugs and n.slug in dogus_slugs else 1,
+            n.display_order,
+        ),
     )
 
     combined = (unlocked_needs_practice + unlocked_unknown)[:MAX_PRIORITY_TOPICS]
@@ -330,6 +370,7 @@ def _resolve_priority_topics(
         key=lambda n: (
             _goal_track_rank(n.slug, learning_goal),
             n.latest_score_percent if n.latest_score_percent is not None else 100.0,
+            0 if dogus_slugs and n.slug in dogus_slugs else 1,
             n.display_order,
         ),
     )
@@ -337,7 +378,14 @@ def _resolve_priority_topics(
 
 
 def _load_all_interactions(db: Session) -> list[InteractionRecord]:
-    rows = db.scalars(select(Feedback)).all()
+    rows = db.execute(
+        select(
+            Feedback.student_id,
+            Feedback.resource_id,
+            Feedback.rating,
+            Feedback.created_at,
+        )
+    ).all()
     return [
         InteractionRecord(
             student_id=row.student_id,
@@ -453,6 +501,7 @@ def generate_student_recommendations(
             difficulty=DifficultyLevel(res.difficulty),
             language=SupportedLanguage(res.language),
             estimated_minutes=res.estimated_minutes,
+            topic_slug=node_by_id[res.topic_id].slug,
         )
         for res in raw_resources
     ]

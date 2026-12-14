@@ -6,16 +6,23 @@ import '@xyflow/react/dist/style.css';
 import { BookOpen, Compass, GraduationCap, Lock } from 'lucide-react';
 import { studentApi } from '../../api/student';
 import { AppLayout } from '../../components/layout/AppLayout';
+import { DogusCourseSelect } from '../../components/student/DogusCourseSelect';
 import { Badge, Card, cn } from '../../components/ui';
 import {
   SUBJECT_TRACKS,
+  getCourseCodesForSlug,
+  getPrimarySemesterForSlug,
   getSubjectTrackMeta,
+  getTrackKeysForSlug,
   inferTrackFromTopic,
+  isDogusTrack,
   parseSubjectTrack,
+  trackContainsTopic,
+  type LegacyTrackKey,
   type SubjectTrackKey,
 } from '../../utils/tracks';
 
-const TRACK_COLUMN_INDEX: Record<Exclude<SubjectTrackKey, 'all'>, number> = {
+const TRACK_COLUMN_INDEX: Record<Exclude<LegacyTrackKey, 'all'>, number> = {
   python: 0,
   come: 1,
   networks: 2,
@@ -58,10 +65,10 @@ export function RoadmapPage() {
     [allNodes],
   );
 
-  const filteredNodes = useMemo(() => {
-    if (activeTrack === 'all') return allNodes;
-    return allNodes.filter((n) => inferTrackFromTopic(n.slug || n.name) === activeTrack);
-  }, [allNodes, activeTrack]);
+  const filteredNodes = useMemo(
+    () => allNodes.filter((n) => trackContainsTopic(activeTrack, n.slug)),
+    [allNodes, activeTrack],
+  );
 
   const inspectedNode = useMemo(
     () =>
@@ -72,32 +79,63 @@ export function RoadmapPage() {
     [filteredNodes, selectedTopicId, data?.recommended_next_topic_id],
   );
 
-  const inspectedTrackKey = inspectedNode
-    ? inferTrackFromTopic(inspectedNode.slug || inspectedNode.name)
-    : 'python';
-  const inspectedTrackMeta = getSubjectTrackMeta(inspectedTrackKey);
+  const inspectedCourseCodes = useMemo(
+    () => getCourseCodesForSlug(inspectedNode?.slug),
+    [inspectedNode?.slug],
+  );
+
+  const inspectedDiagnosticTrackKey: SubjectTrackKey = useMemo(() => {
+    if (!inspectedNode) return activeTrack === 'all' ? 'python' : activeTrack;
+    if (isDogusTrack(activeTrack)) {
+      const courseKeys = getTrackKeysForSlug(inspectedNode.slug).filter(
+        (k) => k !== 'dogus-ce' && !k.startsWith('sem'),
+      );
+      return courseKeys[0] ?? activeTrack;
+    }
+    return inferTrackFromTopic(inspectedNode.slug || inspectedNode.name);
+  }, [inspectedNode, activeTrack]);
+
+  const inspectedTrackMeta = getSubjectTrackMeta(inspectedDiagnosticTrackKey);
 
   const { flowNodes, flowEdges } = useMemo(() => {
     const visibleIds = new Set(filteredNodes.map((n) => n.topic_id));
     const rowCounters: Record<string, number> = {};
+    const dogusMode = isDogusTrack(activeTrack);
 
     const flowNodesResult: Node[] = filteredNodes.map((topic, idx) => {
       const gateTag = topic.is_locked ? 'LOCKED' : topic.mastery_status;
       const studyTag = topic.is_manually_completed ? ' · Self-Studied ✓' : '';
-      const trackKey = inferTrackFromTopic(topic.slug || topic.name);
-      const trackRow = rowCounters[trackKey] ?? 0;
-      rowCounters[trackKey] = trackRow + 1;
+      const codes = getCourseCodesForSlug(topic.slug);
+      const semNum = getPrimarySemesterForSlug(topic.slug);
 
-      const position =
-        activeTrack === 'all'
-          ? {
-              x: TRACK_COLUMN_INDEX[trackKey] * 305 + 35,
-              y: trackRow * 135 + 35,
-            }
-          : {
-              x: (idx % 2) * 320 + 45,
-              y: Math.floor(idx / 2) * 145 + 35,
-            };
+      let position: { x: number; y: number };
+      let labelPrefix = `${topic.display_order}. `;
+
+      if (dogusMode) {
+        const effectiveSem = semNum ?? 1;
+        const semKey = `sem-${effectiveSem}`;
+        const semRow = rowCounters[semKey] ?? 0;
+        rowCounters[semKey] = semRow + 1;
+        position = {
+          x: (effectiveSem - 1) * 315 + 35,
+          y: semRow * 145 + 35,
+        };
+        const codeTag = codes.length > 0 ? `${codes.join(' / ')} · ` : '';
+        labelPrefix = `Sem ${effectiveSem} · ${codeTag}`;
+      } else if (activeTrack === 'all') {
+        const legacyKey = inferTrackFromTopic(topic.slug || topic.name);
+        const trackRow = rowCounters[legacyKey] ?? 0;
+        rowCounters[legacyKey] = trackRow + 1;
+        position = {
+          x: TRACK_COLUMN_INDEX[legacyKey] * 305 + 35,
+          y: trackRow * 135 + 35,
+        };
+      } else {
+        position = {
+          x: (idx % 2) * 320 + 45,
+          y: Math.floor(idx / 2) * 145 + 35,
+        };
+      }
 
       const isSelected = inspectedNode?.topic_id === topic.topic_id;
 
@@ -105,7 +143,7 @@ export function RoadmapPage() {
         id: topic.topic_id,
         position,
         data: {
-          label: `${topic.display_order}. ${topic.name} [${gateTag}${studyTag}]`,
+          label: `${labelPrefix}${topic.name} [${gateTag}${studyTag}]`,
         },
         style: {
           borderRadius: '12px',
@@ -126,7 +164,7 @@ export function RoadmapPage() {
                 : '#ffffff',
           color: '#0f172a',
           fontWeight: 600,
-          width: 265,
+          width: 270,
           cursor: 'pointer',
         },
       };
@@ -153,56 +191,82 @@ export function RoadmapPage() {
 
   return (
     <AppLayout
-      pageTitle="Multi-Discipline Prerequisite Roadmap"
-      pageSubtitle="Self-study completion tracks your personal study checklist, while exam mastery (>= 70%) unlocks downstream prerequisite topics across Python, Computer Engineering (COME), Computer Networks, MATLAB, Italian, and Systems."
+      pageTitle="Multi-Discipline & Doğuş CE Prerequisite Roadmap"
+      pageSubtitle="Self-study completion tracks your personal study checklist, while exam mastery (>= 70%) unlocks downstream prerequisite topics across core subjects and Doğuş University Computer Engineering semesters."
     >
-      <div className="mb-4 space-y-3">
-        <div
-          role="group"
-          aria-label="Filter roadmap by subject track"
-          className="flex flex-wrap items-center gap-2"
-        >
-          {SUBJECT_TRACKS.map((tr) => {
-            const selected = activeTrack === tr.key;
-            const count =
-              tr.key === 'all'
-                ? allNodes.length || tr.topicCount
-                : allNodes.filter((n) => inferTrackFromTopic(n.slug || n.name) === tr.key).length ||
-                  tr.topicCount;
-            return (
-              <button
-                key={tr.key}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => setTrackFilter(tr.key)}
-                className={cn(
-                  'inline-flex min-h-9 items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors',
-                  selected
-                    ? 'border-[#14532d] bg-[#14532d] text-white shadow-2xs'
-                    : 'border-[#dce6df] bg-white text-slate-700 hover:border-[#14532d]/40 hover:bg-[#f4faf6]',
-                )}
-              >
-                <span>{tr.shortLabel}</span>
-                <span
+      <search aria-label="Filter curriculum roadmap" className="mb-4 space-y-3">
+        <div className="flex flex-col gap-3 rounded-2xl border border-[#dce6df] bg-white p-4 lg:flex-row lg:items-end lg:justify-between">
+          <div
+            role="group"
+            aria-label="Filter roadmap by core subject track"
+            className="flex flex-wrap items-center gap-2"
+          >
+            {SUBJECT_TRACKS.map((tr) => {
+              const selected = activeTrack === tr.key;
+              const count =
+                allNodes.filter((n) => trackContainsTopic(tr.key, n.slug)).length || tr.topicCount;
+              return (
+                <button
+                  key={tr.key}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setTrackFilter(tr.key)}
                   className={cn(
-                    'rounded-full px-1.5 py-0.2 text-[10px] font-bold',
-                    selected ? 'bg-white/20 text-white' : 'bg-[#e8f2ec] text-[#14532d]',
+                    'inline-flex min-h-9 items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                    selected
+                      ? 'border-[#14532d] bg-[#14532d] text-white shadow-2xs'
+                      : 'border-[#dce6df] bg-white text-slate-700 hover:border-[#14532d]/40 hover:bg-[#f4faf6]',
                   )}
                 >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
+                  <span>{tr.shortLabel}</span>
+                  <span
+                    className={cn(
+                      'rounded-full px-1.5 py-0.2 text-[10px] font-bold',
+                      selected ? 'bg-white/20 text-white' : 'bg-[#e8f2ec] text-[#14532d]',
+                    )}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <DogusCourseSelect
+            value={activeTrack}
+            onChange={setTrackFilter}
+            className="w-full lg:w-96"
+          />
         </div>
+
+        {activeTrack === 'all' ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#c6ded0] bg-[#edf6f0] px-4 py-2.5 text-xs text-slate-800">
+            <p>
+              <strong className="font-semibold text-[#14532d]">Doğuş University Curriculum:</strong>{' '}
+              All Subjects displays the 5 core tracks so the graph stays readable. Choose{' '}
+              <strong>Doğuş CE</strong> or any <strong>Semester / Course</strong> in the selector
+              above to inspect the semester-columned course roadmap.
+            </p>
+            <button
+              type="button"
+              onClick={() => setTrackFilter('dogus-ce')}
+              className="shrink-0 rounded-lg bg-[#14532d] px-3 py-1.5 font-semibold text-white hover:bg-[#0f3f22]"
+            >
+              Open Doğuş CE Roadmap
+            </button>
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap gap-2">
           <Badge tone="success">MASTERED (&gt;= 70% Exam Gate)</Badge>
           <Badge tone="warning">NEEDS_PRACTICE (&lt; 70%)</Badge>
           <Badge tone="info">Self-Studied ✓ (Manual Checklist)</Badge>
           <Badge tone="neutral">LOCKED (Unmet Prerequisite)</Badge>
+          {isDogusTrack(activeTrack) ? (
+            <Badge tone="info">Layout: Semester Columns (1–8)</Badge>
+          ) : null}
         </div>
-      </div>
+      </search>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="h-[540px] overflow-hidden p-0 lg:col-span-2">
@@ -235,6 +299,11 @@ export function RoadmapPage() {
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone="neutral">Topic {inspectedNode.display_order}</Badge>
+                  {inspectedCourseCodes.map((code) => (
+                    <Badge key={code} tone="success">
+                      {code}
+                    </Badge>
+                  ))}
                   <Badge tone="info">{inspectedTrackMeta.shortLabel}</Badge>
                   <Badge
                     tone={
@@ -337,7 +406,7 @@ export function RoadmapPage() {
                   </Link>
                 ) : null}
                 <Link
-                  to={`/assessment?track=${inspectedTrackKey}`}
+                  to={`/assessment?track=${inspectedDiagnosticTrackKey}`}
                   className="flex min-h-9 w-full items-center justify-center gap-2 rounded-lg border border-[#bdd6c6] bg-[#f4faf6] px-4 py-1.5 text-xs font-semibold text-[#14532d] hover:bg-[#e6f2eb]"
                 >
                   <Compass aria-hidden="true" className="h-3.5 w-3.5" />

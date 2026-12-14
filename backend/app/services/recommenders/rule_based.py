@@ -13,6 +13,7 @@ from app.services.recommenders.base import (
     RankedCandidate,
     StudentRecommendationContext,
 )
+from scripts.dogus.course_registry import COMPUTER_ENGINEERING_CORE_SLUGS, program_track
 
 _FORMAT_LABELS: dict[ContentType, str] = {
     ContentType.VIDEO: "Video",
@@ -30,23 +31,158 @@ _GOAL_KEYWORDS: dict[str, tuple[str, ...]] = {
     "MATLAB_ENGINEERING": ("matlab", "matrix", "vector", "meshgrid", "plot", "fft", "ode45", "fzero"),
     "ITALIAN_LANGUAGE": ("italian", "pronunciation", "greeting", "essere", "avere", "vorrei", "italiano"),
     "SYSTEMS_AND_SQL": ("sql", "join", "index", "linux", "bash", "chmod", "git", "ssh", "csrf", "argon2"),
-    "COMPUTER_ENGINEERING_CORE": (
-        "come",
-        "discrete",
-        "induction",
-        "oop",
-        "solid",
-        "polymorphism",
+    "DOGUS_COMPUTER_ENGINEERING": (
         "algorithm",
-        "heap",
+        "data structure",
+        "complexity",
+        "java",
+        "c++",
+        "object-oriented",
+        "discrete",
+        "logic",
+        "circuit",
+        "architecture",
+        "operating system",
+        "network",
+        "database",
+        "sql",
+        "software",
+        "design pattern",
+        "probability",
+        "linear algebra",
+        "calculus",
+        "differential",
+        "embedded",
+        "microcontroller",
+        "signal",
+        "control",
+        "process",
+        "memory",
+        "transaction",
+        "linux",
+        "matlab",
+        "automata",
+        "turing",
+        "heuristic",
+        "clustering",
+        "javascript",
+        "multimedia",
+        "compression",
+        "distributed",
+        "utility",
+        "android",
+        "spring",
+        "requirement",
+        "opengl",
+        "shader",
+        "ontology",
+        "fuzzy",
+        "olap",
+        "cipher",
+        "cryptography",
+        "kinematics",
+        "robot",
+        "regression",
+        "forecasting",
+        "newton-raphson",
+        "quadrature",
+        "wpf",
+        "mvvm",
+        "linq",
+        "usability",
+        "wcag",
+        "erp",
+        "crc",
+        "csma",
+        "histogram",
+        "raft",
+        "quorum",
+        "php",
+        "hydraulic",
+        "wheatstone",
+        "sensor",
+        "pmsm",
+        "pwm",
+        "simulink",
+        "kalman",
+        "luenberger",
+        "lqr",
+        "lyapunov",
+        "jacobian",
+        "modbus",
+        "bacnet",
+        "scada",
+        "fourier",
+        "laplace",
+        "mqtt",
+        "lorawan",
+        "orthographic",
+        "dislocation",
+        "truss",
+        "entropy",
+        "enthalpy",
+        "calibration",
+        "nyquist",
+        "venturi",
+        "goodman",
+        "fatigue",
+        "casting",
+        "mohr",
+        "buckling",
+        "bernoulli",
+        "reynolds",
+        "tustin",
+        "ergonomics",
+        "niosh",
+        "simplex",
+        "duality",
+        "gomory",
+        "bellman",
+        "nash",
+        "auction",
+        "lasso",
+        "mrp",
+        "taguchi",
+        "shewhart",
+        "oee",
+        "malmquist",
+        "annealing",
+        "tabu",
+        "nsga",
+        "newsvendor",
+        "sarima",
+        "croston",
+        "vikor",
+        "promethee",
         "dijkstra",
-        "pipeline",
-        "cache",
-        "scheduling",
-        "deadlock",
-        "paging",
-        "uml",
-        "testing",
+        "markov",
+        "poisson",
+        "queueing",
+        "kanban",
+        "s/4hana",
+        "bullwhip",
+        "echelon",
+        "kano",
+        "dfma",
+        "psychometric",
+        "pestel",
+        "qspm",
+        "streeter",
+        "plume",
+        "glycolysis",
+        "mitosis",
+        "stoichiometry",
+        "arrhenius",
+        "graphene",
+        "nanotube",
+        "conic",
+        "quadric",
+        "cauchy-riemann",
+        "laurent",
+        "residue",
+        "dirichlet",
+        "bromwich",
+        "volterra",
     ),
 }
 
@@ -81,17 +217,32 @@ def _difficulty_alignment_score(
 
 def _goal_alignment_bonus(candidate: CandidateResource, learning_goal: str) -> float:
     normalized_goal = learning_goal.strip().upper()
-    keywords = _GOAL_KEYWORDS.get(normalized_goal)
+    keyword_goal = normalized_goal
+    track_bonus = 0.0
+    if (
+        normalized_goal == "DOGUS_COMPUTER_ENGINEERING"
+        and candidate.topic_slug
+        and candidate.topic_slug in set(program_track())
+    ):
+        track_bonus = 3.0
+    elif (
+        normalized_goal == "COMPUTER_ENGINEERING_CORE"
+        and candidate.topic_slug in COMPUTER_ENGINEERING_CORE_SLUGS
+    ):
+        track_bonus = 3.0
+        keyword_goal = "DOGUS_COMPUTER_ENGINEERING"
+
+    keywords = _GOAL_KEYWORDS.get(keyword_goal)
     if not keywords:
         raw_tokens = [tok.lower() for tok in learning_goal.replace("_", " ").split() if len(tok) >= 3]
         keywords = tuple(raw_tokens)
 
     if not keywords:
-        return 0.0
+        return track_bonus
 
-    haystack = f"{candidate.title} {candidate.description}".lower()
+    haystack = f"{candidate.title} {candidate.topic_name} {candidate.description}".lower()
     hits = sum(1 for kw in keywords if kw in haystack)
-    return min(hits * 1.5, 4.5)
+    return min(track_bonus + hits * 1.5, 4.5)
 
 
 def _build_rule_rationale(

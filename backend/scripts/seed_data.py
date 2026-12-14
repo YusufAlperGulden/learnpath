@@ -1,4 +1,4 @@
-"""Idempotent seed runner for LearnPath curriculum DAG, 180 resources, 150 questions, and demo users."""
+"""Idempotent seed runner for LearnPath curriculum DAG, curated resources, questions, and demo users."""
 
 from dataclasses import dataclass
 from secrets import token_urlsafe

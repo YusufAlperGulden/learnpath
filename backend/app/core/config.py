@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
     TEST_SESSION_EXPIRE_MINUTES: int = 120
     BOOTSTRAP_ADMIN_EMAIL: str | None = None
+    GEMINI_API_KEY: SecretStr | None = None
+    GEMINI_MODEL: str = "gemini-3.8-flash"
+    GEMINI_REQUEST_TIMEOUT_SECONDS: int = 8
 
     MASTERY_THRESHOLD_PERCENT: float = 70.0
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]

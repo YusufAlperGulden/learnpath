@@ -37,6 +37,7 @@ class CandidateResource:
     difficulty: DifficultyLevel
     language: SupportedLanguage
     estimated_minutes: int | None = None
+    topic_slug: str = ""
 
 
 @dataclass(frozen=True, slots=True)

@@ -29,13 +29,20 @@ from app.schemas.assessment import (
     TopicScoreRead,
 )
 from app.services.mastery import calculate_mastery_status
+from scripts.dogus.course_registry import (
+    COMPUTER_ENGINEERING_CORE_SLUGS,
+    course_tracks,
+    program_track,
+    semester_tracks,
+)
 
 logger = get_logger("assessment")
 
 DIAGNOSTIC_QUESTIONS_PER_TOPIC = 2
+DIAGNOSTIC_MAX_QUESTIONS = 40
 TOPIC_QUIZ_MAX_QUESTIONS = 6
 
-SUBJECT_TRACK_SLUGS: dict[str, tuple[str, ...]] = {
+LEGACY_TRACK_SLUGS: dict[str, tuple[str, ...]] = {
     "python": (
         "variables",
         "operators",
@@ -64,15 +71,18 @@ SUBJECT_TRACK_SLUGS: dict[str, tuple[str, ...]] = {
         "git-linux-cli",
         "cyber-network-defense",
     ),
-    "come": (
-        "come-discrete-structures",
-        "come-oop-design",
-        "come-algorithms-dsa",
-        "come-computer-architecture",
-        "come-operating-systems",
-        "come-software-engineering",
-    ),
+    "come": COMPUTER_ENGINEERING_CORE_SLUGS,
 }
+
+
+def get_diagnostic_track_slugs() -> dict[str, tuple[str, ...]]:
+    """Combines legacy subject tracks with active Doğuş course, semester, and program tracks."""
+    prog = program_track()
+    dogus_prog = {"dogus-ce": prog} if prog else {}
+    return LEGACY_TRACK_SLUGS | course_tracks() | semester_tracks() | dogus_prog
+
+
+SUBJECT_TRACK_SLUGS: dict[str, tuple[str, ...]] = get_diagnostic_track_slugs()
 
 _DIFFICULTY_ORDER = {
     DifficultyLevel.BEGINNER.value: 0,
@@ -173,12 +183,16 @@ def prepare_assessment_questions(
                 detail="target_topic_id must be omitted when test_type is DIAGNOSTIC.",
             )
         if normalized_track is not None and normalized_track != "all":
-            track_slugs = SUBJECT_TRACK_SLUGS.get(normalized_track)
+            track_map = get_diagnostic_track_slugs()
+            track_slugs = track_map.get(normalized_track)
             if track_slugs is None:
-                allowed = ", ".join(["all", *SUBJECT_TRACK_SLUGS.keys()])
+                legacy_keys = ", ".join(["all", *LEGACY_TRACK_SLUGS.keys(), "dogus-ce"])
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail=f"Unknown diagnostic track '{track}'. Valid tracks: {allowed}.",
+                    detail=(
+                        f"Unknown diagnostic track '{track}'. Valid tracks: {legacy_keys}, "
+                        "sem1–sem8, or any seeded Doğuş course code such as come411 or come218."
+                    ),
                 )
             topics = db.scalars(
                 select(Topic)
@@ -196,14 +210,36 @@ def prepare_assessment_questions(
         for q in active_questions:
             by_topic[q.topic_id].append(q)
 
-        selected: list[tuple[Topic, Question]] = []
-        for topic in topics:
-            picked = _select_stratified_questions(
-                by_topic.get(topic.topic_id, []),
-                DIAGNOSTIC_QUESTIONS_PER_TOPIC,
+        per_topic_picks: list[tuple[Topic, list[Question]]] = [
+            (
+                topic,
+                _select_stratified_questions(
+                    by_topic.get(topic.topic_id, []),
+                    DIAGNOSTIC_QUESTIONS_PER_TOPIC,
+                ),
             )
-            for q in picked:
-                selected.append((topic, q))
+            for topic in topics
+        ]
+
+        total_candidate_questions = sum(len(qs) for _, qs in per_topic_picks)
+        if (
+            normalized_track in (None, "all", "dogus-ce")
+            or total_candidate_questions > DIAGNOSTIC_MAX_QUESTIONS
+        ):
+            # Deterministic round-robin cap across topics in display_order (Section 3.5)
+            chosen_indexed: list[tuple[int, int, Topic, Question]] = []
+            for round_idx in range(DIAGNOSTIC_QUESTIONS_PER_TOPIC):
+                for topic_idx, (topic, qs) in enumerate(per_topic_picks):
+                    if round_idx < len(qs):
+                        chosen_indexed.append((topic_idx, round_idx, topic, qs[round_idx]))
+                        if len(chosen_indexed) >= DIAGNOSTIC_MAX_QUESTIONS:
+                            break
+                if len(chosen_indexed) >= DIAGNOSTIC_MAX_QUESTIONS:
+                    break
+            chosen_indexed.sort(key=lambda entry: (entry[0], entry[1]))
+            selected = [(topic, q) for _, _, topic, q in chosen_indexed]
+        else:
+            selected = [(topic, q) for topic, qs in per_topic_picks for q in qs]
     else:
         if normalized_track is not None:
             raise HTTPException(

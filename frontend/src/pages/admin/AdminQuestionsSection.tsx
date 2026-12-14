@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { GitBranch, Lock, Pencil, Plus, Power, RotateCcw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, GitBranch, Lock, Pencil, Plus, Power, RotateCcw } from 'lucide-react';
 import { adminApi, extractApiErrorMessage } from '../../api/admin';
 import {
   Badge,
@@ -54,6 +54,8 @@ const CORRECT_OPTION_CARDS: RadioCardOption<AnswerOption>[] = [
   { value: 'D', label: 'Option D' },
 ];
 
+const QUESTIONS_PAGE_SIZE = 24;
+
 export interface AdminQuestionsSectionProps {
   topics: TopicAdminRead[];
   autoOpenCreate?: boolean;
@@ -71,6 +73,7 @@ export function AdminQuestionsSection({
   const [topicFilter, setTopicFilter] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState<DifficultyLevel | ''>('');
   const [statusFilter, setStatusFilter] = useState<QuestionStatusFilter>('ACTIVE');
+  const [currentPage, setCurrentPage] = useState(1);
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState<QuestionAdminRead | null>(null);
@@ -95,6 +98,23 @@ export function AdminQuestionsSection({
     queryKey: ['admin', 'questions', filters],
     queryFn: () => adminApi.listQuestions(filters),
   });
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, topicFilter, difficultyFilter, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(questions.length / QUESTIONS_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIdx = questions.length === 0 ? 0 : (safePage - 1) * QUESTIONS_PAGE_SIZE + 1;
+  const endIdx = Math.min(safePage * QUESTIONS_PAGE_SIZE, questions.length);
+  const visibleQuestions = useMemo(
+    () =>
+      questions.slice(
+        (safePage - 1) * QUESTIONS_PAGE_SIZE,
+        safePage * QUESTIONS_PAGE_SIZE,
+      ),
+    [questions, safePage],
+  );
 
   const { data: lineage = [], isLoading: isLoadingLineage } = useQuery({
     queryKey: ['admin', 'question-lineage', lineageTargetId],
@@ -306,10 +326,15 @@ export function AdminQuestionsSection({
         </Card>
       ) : (
         <div className="space-y-4">
-          {questions.map((q) => (
+          {visibleQuestions.map((q, idx) => (
             <Card
               key={q.question_id}
               className={!q.is_active ? 'border-slate-200 bg-slate-50/80' : undefined}
+              style={
+                idx >= 4
+                  ? { contentVisibility: 'auto', containIntrinsicSize: 'auto none auto 260px' }
+                  : undefined
+              }
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -430,6 +455,38 @@ export function AdminQuestionsSection({
               </div>
             </Card>
           ))}
+
+          <Card className="flex flex-wrap items-center justify-between gap-3 border-[#dce6df] px-5 py-3.5 text-xs text-slate-600">
+            <span>
+              Showing <strong className="text-slate-900">{startIdx}</strong>–
+              <strong className="text-slate-900">{endIdx}</strong> of{' '}
+              <strong className="text-slate-900">{questions.length}</strong> questions
+            </span>
+
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+              >
+                <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>Previous</span>
+              </Button>
+              <span className="px-2 font-semibold text-slate-700">
+                Page {safePage} of {totalPages}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+              >
+                <span>Next</span>
+                <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </Card>
         </div>
       )}
 

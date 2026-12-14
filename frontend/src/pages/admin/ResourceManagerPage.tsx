@@ -287,7 +287,7 @@ export function ResourceManagerPage() {
           </div>
           <div>
             <p className="text-2xl font-extrabold text-slate-900">{topics.length}</p>
-            <p className="text-xs font-medium text-slate-500">Curriculum topics</p>
+            <p className="text-xs font-medium text-slate-500">Active curriculum topics</p>
           </div>
         </Card>
 

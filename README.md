@@ -2,7 +2,7 @@
 
 **COME 491 Graduation Project (Revised RAD v2.0)**
 
-LearnPath is an end-to-end personalized Python fundamentals learning platform and comparative recommender-system research testbed. Students configure learning goals and format preferences, take diagnostic or topic-specific Python code assessments, track prerequisite-gated curriculum mastery on an interactive DAG roadmap, and receive transparent, explainable learning resource recommendations across five live strategies (`rule_based`, `popularity`, `cbf`, `cf`, and `hybrid`).
+LearnPath is an end-to-end personalized learning platform and comparative recommender-system research testbed. Students configure learning goals and format preferences, take diagnostic or topic-specific assessments, track prerequisite-gated curriculum mastery on an interactive DAG roadmap, and receive transparent, explainable learning resource recommendations across five live strategies (`rule_based`, `popularity`, `cbf`, `cf`, and `hybrid`). Assessment review also offers an optional Study Coach grounded in recorded results and resource activity.
 
 ---
 
@@ -11,7 +11,7 @@ LearnPath is an end-to-end personalized Python fundamentals learning platform an
 | Layer | Technology Stack | Key Responsibilities |
 | :--- | :--- | :--- |
 | **Frontend (`frontend/`)** | React 18, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, `@xyflow/react`, Recharts, Prism | Auth & onboarding, stateless diagnostic/topic exam UI with skipped-question warnings, item-level solution review, DAG roadmap, live 5-strategy recommendations, study library, and admin catalog studio |
-| **Backend (`backend/app/`)** | Python 3.11+ (verified on Python 3.14), FastAPI, SQLAlchemy 2.0, Alembic, Psycopg 3 (`postgresql+psycopg://`), PyJWT, Argon2 (`pwdlib`), Scikit-learn | RBAC auth, cycle-safe DAG catalog & immutable question versioning, atomic assessment grading, dual progress tracking (`OPENED`/`COMPLETED` vs. exam mastery), and `< 200 ms` cached TF-IDF/CF/Hybrid recommenders |
+| **Backend (`backend/app/`)** | Python 3.11+ (verified on Python 3.14), FastAPI, SQLAlchemy 2.0, Alembic, Psycopg 3 (`postgresql+psycopg://`), PyJWT, Argon2 (`pwdlib`), Scikit-learn | RBAC auth, cycle-safe DAG catalog & immutable question versioning, atomic assessment grading, evidence-based Study Coach feedback (optional Gemini wording), dual progress tracking, and cached explainable recommenders |
 | **Database (`docker-compose.yml`)** | PostgreSQL 16 (`learnpath` + `learnpath_test` via `docker/postgres/init-test-db.sql`) | Exact 13 normalized tables (`users`, `student_profiles`, `topics`, `topic_prerequisites`, `resources`, `questions`, `test_attempts`, `answers`, `topic_scores`, `topic_progress`, `resource_progress`, `saved_resources`, `feedback`) |
 | **Research Suite (`backend/experiments/`)** | Scikit-learn (`TfidfVectorizer`, `cosine_similarity`), NumPy, SciPy | Leak-free `70/15/15` chronological split, validation-only Hybrid tuning, `RQ1`–`RQ4` evaluation, `NFR-05` HTTP latency verification, and paired student-level bootstrap (`B = 1000`) |
 
@@ -60,6 +60,8 @@ Copy-Item .env.example .env
 docker compose up -d
 ```
 
+The Study Coach works without external configuration using deterministic feedback. To enable optional Gemini phrasing locally, set `GEMINI_API_KEY` in the ignored root `.env`; in Render, add it as a secret environment variable on the web service. Never commit or paste API keys into source code. Gemini receives only a de-identified metrics summary after a student explicitly chooses **Generate feedback**; question text, answer choices, account identifiers, and written comments are excluded.
+
 ### Step 2 — Backend Virtual Environment, Migrations & Seed Data
 
 ```powershell
@@ -71,7 +73,7 @@ pip install -r requirements.txt
 # Apply the 13-table PostgreSQL schema
 alembic upgrade head
 
-# Seed 24 multi-discipline & Doğuş COME DAG topics, 180 curated resources (en & tr), 150 questions, and demo users
+# Seed the expanded curriculum: 372 topics, 2,616 curated resources (en & tr), 2,238 questions, and demo users
 python -m scripts.seed_data
 
 # (Optional) Seed the 48-student interaction cohort (~622 chronological 1–5 ratings) for CF/Hybrid
@@ -113,7 +115,7 @@ LearnPath includes three ready-to-use portable demo modes so classmates and inst
 ### Option A — Present Directly in Any Classroom Browser (GitHub Codespaces)
 1. Open `https://github.com/YusufAlperGulden/learnpath` in Chrome, Firefox, or Edge on any school computer.
 2. Click **Code -> Codespaces -> Create codespace on main** (or `develop`).
-3. `.devcontainer/devcontainer.json` automatically starts PostgreSQL 16, applies the 13-table schema, seeds the 180-resource multi-discipline & COME catalog + 48-learner cohort, launches FastAPI (`:8000`) and Vite (`:5173`), and opens the live app in a browser tab.
+3. `.devcontainer/devcontainer.json` automatically starts PostgreSQL 16, applies the 13-table schema, seeds the expanded 372-topic / 2,616-resource / 2,238-question catalog + 48-learner cohort, launches FastAPI (`:8000`) and Vite (`:5173`), and opens the live app in a browser tab.
 
 ### Option B — Deploy a Permanent Public HTTPS Link on Render (`render.yaml`)
 1. Sign in at `https://dashboard.render.com` with your GitHub account.

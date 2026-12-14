@@ -22,6 +22,7 @@ import {
   type FeedbackTarget,
 } from '../../components/student/FeedbackModal';
 import { Badge, Button, Card, InlineCodeText, cn } from '../../components/ui';
+import { getCourseCodesForSlug } from '../../utils/tracks';
 import type { ContentType, MasteryStatus, RecommenderStrategy } from '../../types/api';
 
 const VALID_STRATEGIES: RecommenderStrategy[] = [
@@ -154,6 +155,10 @@ export function RecommendationsPage() {
   });
 
   const nodes = pathData?.nodes ?? [];
+  const slugByTopicId = useMemo(
+    () => new Map(nodes.map((n) => [n.topic_id, n.slug])),
+    [nodes],
+  );
 
   const overallScore = useMemo(() => {
     if (attemptDetail) return Math.round(attemptDetail.overall_score_percent);
@@ -338,7 +343,17 @@ export function RecommendationsPage() {
                 return (
                   <li key={tb.topic_id} className="space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-slate-800">{tb.name}</span>
+                      <span className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-800">
+                        {getCourseCodesForSlug(slugByTopicId.get(tb.topic_id)).map((code) => (
+                          <span
+                            key={code}
+                            className="rounded bg-[#e6f2eb] px-1.5 py-0.5 text-[10px] font-bold text-[#14532d]"
+                          >
+                            {code}
+                          </span>
+                        ))}
+                        <span>{tb.name}</span>
+                      </span>
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-slate-700">
                           {notAssessed ? '—' : `${pct}%`}
@@ -570,7 +585,19 @@ export function RecommendationsPage() {
                           <FormatIcon type={item.content_type} className="h-4 w-4" />
                         </span>
                         <div>
-                          <p className="text-[11px] font-bold text-[#14532d]">{item.topic_name}</p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {getCourseCodesForSlug(slugByTopicId.get(item.topic_id)).map((code) => (
+                              <span
+                                key={code}
+                                className="rounded bg-[#e6f2eb] px-1.5 py-0.5 text-[10px] font-bold text-[#14532d]"
+                              >
+                                {code}
+                              </span>
+                            ))}
+                            <p className="text-[11px] font-bold text-[#14532d]">
+                              {item.topic_name}
+                            </p>
+                          </div>
                           <p className="text-[11px] text-slate-500">
                             #{item.rank} · {item.language.toUpperCase()}
                           </p>

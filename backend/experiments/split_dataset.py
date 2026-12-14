@@ -209,6 +209,7 @@ def load_active_catalog_candidates(db: Session) -> list[CandidateResource]:
             difficulty=DifficultyLevel(r.difficulty),
             language=SupportedLanguage(r.language),
             estimated_minutes=r.estimated_minutes,
+            topic_slug=r.topic.slug if r.topic else "",
         )
         for r in rows
     ]

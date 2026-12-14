@@ -21,12 +21,52 @@ from app.services.recommenders.base import (
     RankedCandidate,
     StudentRecommendationContext,
 )
+from scripts.dogus.course_registry import COMPUTER_ENGINEERING_CORE_SLUGS, program_track
 
 _FORMAT_LABELS: dict[ContentType, str] = {
     ContentType.VIDEO: "Video",
     ContentType.ARTICLE: "Article",
     ContentType.EXERCISE: "Interactive Exercise",
 }
+
+_LEGACY_GOAL_TRACK_SLUGS: dict[str, frozenset[str]] = {
+    "PYTHON_FUNDAMENTALS": frozenset(
+        {"variables", "operators", "conditionals", "loops", "functions", "data-structures"}
+    ),
+    "DATA_SCIENCE": frozenset(
+        {"variables", "operators", "conditionals", "loops", "functions", "data-structures"}
+    ),
+    "WEB_DEVELOPMENT": frozenset(
+        {"variables", "operators", "conditionals", "loops", "functions", "data-structures"}
+    ),
+    "AUTOMATION": frozenset(
+        {"variables", "operators", "conditionals", "loops", "functions", "data-structures"}
+    ),
+    "ALGORITHMS_PREP": frozenset(
+        {"variables", "operators", "conditionals", "loops", "functions", "data-structures"}
+    ),
+    "COMPUTER_NETWORKS": frozenset(
+        {"net-osi-tcpip", "net-ip-routing", "net-transport-security"}
+    ),
+    "MATLAB_ENGINEERING": frozenset(
+        {"matlab-matrices", "matlab-plotting", "matlab-numerical"}
+    ),
+    "ITALIAN_LANGUAGE": frozenset(
+        {"italian-greetings", "italian-grammar", "italian-conversation"}
+    ),
+    "SYSTEMS_AND_SQL": frozenset(
+        {"net-osi-tcpip", "sql-relational", "git-linux-cli", "cyber-network-defense"}
+    ),
+}
+
+
+def _goal_track_slugs(learning_goal: str) -> frozenset[str]:
+    goal_key = learning_goal.strip().upper()
+    if goal_key == "DOGUS_COMPUTER_ENGINEERING":
+        return frozenset(program_track())
+    if goal_key == "COMPUTER_ENGINEERING_CORE":
+        return frozenset(COMPUTER_ENGINEERING_CORE_SLUGS)
+    return _LEGACY_GOAL_TRACK_SLUGS.get(goal_key, frozenset())
 
 _GOAL_QUERY_EXPANSION: dict[str, str] = {
     "DATA_SCIENCE": "data science numeric precision cleaning tabular aggregation pipelines",
@@ -50,10 +90,14 @@ _GOAL_QUERY_EXPANSION: dict[str, str] = {
         "sql relational join group by window indexing acid linux bash pipes chmod ssh "
         "git branching cybersecurity argon2 bola csrf"
     ),
-    "COMPUTER_ENGINEERING_CORE": (
-        "come 211 discrete logic induction graph oop solid polymorphism inheritance "
-        "algorithms bst heap bfs dfs dijkstra architecture pipeline cache operating systems "
-        "scheduling semaphore deadlock paging software engineering uml testing ci cd"
+    "DOGUS_COMPUTER_ENGINEERING": (
+        "algorithms data structures complexity java c++ object oriented programming discrete "
+        "mathematics logic circuits digital design computer architecture risc-v mips operating "
+        "systems processes virtual memory computer networks tcp ip routing databases sql "
+        "software engineering design patterns probability statistics linear algebra calculus "
+        "differential equations embedded microcontrollers signals control systems linux systemd "
+        "matlab web programming javascript automata formal languages artificial intelligence "
+        "data mining clustering italian"
     ),
 }
 
@@ -155,8 +199,15 @@ class ContentBasedRecommender(BaseRecommender):
         context: StudentRecommendationContext,
     ) -> str:
         parts: list[str] = []
+        goal_slugs = (
+            _goal_track_slugs(context.learning_goal)
+            if self.use_profile_features
+            else frozenset()
+        )
         if self.use_profile_features:
             goal_key = context.learning_goal.strip().upper()
+            if goal_key == "COMPUTER_ENGINEERING_CORE":
+                goal_key = "DOGUS_COMPUTER_ENGINEERING"
             goal_terms = _GOAL_QUERY_EXPANSION.get(
                 goal_key,
                 context.learning_goal.replace("_", " ").lower(),
@@ -167,6 +218,12 @@ class ContentBasedRecommender(BaseRecommender):
             )
             parts.extend([goal_terms, format_terms])
 
+        scoped_candidates = (
+            [c for c in candidates if not c.topic_slug or c.topic_slug in goal_slugs]
+            if goal_slugs
+            else list(candidates)
+        ) or list(candidates)
+
         if self.use_assessment_features:
             weak_topics = {
                 c.topic_name
@@ -176,15 +233,17 @@ class ContentBasedRecommender(BaseRecommender):
             }
             study_topics = weak_topics or {
                 c.topic_name
-                for c in candidates
+                for c in scoped_candidates
                 if context.topic_mastery.get(c.topic_id, MasteryStatus.UNKNOWN)
                 != MasteryStatus.MASTERED
             }
-            topic_names = " ".join(sorted(study_topics or {c.topic_name for c in candidates}))
+            topic_names = " ".join(
+                sorted(study_topics or {c.topic_name for c in scoped_candidates})
+            )
             if weak_topics:
                 topic_names = f"{topic_names} {topic_names}"
         else:
-            topic_names = " ".join(sorted({c.topic_name for c in candidates}))
+            topic_names = " ".join(sorted({c.topic_name for c in scoped_candidates}))
         parts.append(topic_names)
 
         target_levels: set[str] = set()
@@ -252,6 +311,11 @@ class ContentBasedRecommender(BaseRecommender):
         cos_sims = cosine_similarity(user_vec, cand_matrix).ravel()
 
         preferred_set = set(context.preferred_formats)
+        goal_slugs = (
+            _goal_track_slugs(context.learning_goal)
+            if self.use_profile_features
+            else frozenset()
+        )
         threshold = settings.MASTERY_THRESHOLD_PERCENT
         user_dense = user_vec.toarray().ravel()
 
@@ -278,8 +342,23 @@ class ContentBasedRecommender(BaseRecommender):
 
             if self.use_profile_features:
                 format_compat = 1.0 if cand.content_type in preferred_set else 0.15
+                if (
+                    not goal_slugs
+                    or not cand.topic_slug
+                    or cand.topic_id in context.topic_scores
+                ):
+                    goal_compat = 1.0
+                elif cand.topic_slug in goal_slugs:
+                    goal_compat = (
+                        0.40
+                        if (self.use_assessment_features and context.topic_scores)
+                        else 1.0
+                    )
+                else:
+                    goal_compat = 0.0
             else:
                 format_compat = 0.50
+                goal_compat = 0.50
 
             if not self.use_assessment_features:
                 urgency = 0.50
@@ -292,10 +371,11 @@ class ContentBasedRecommender(BaseRecommender):
 
             # Blend TF-IDF cosine similarity with structured profile/proficiency signals -> [0..1]
             blended = (
-                0.40 * tfidf_sim
-                + 0.25 * format_compat
-                + 0.18 * diff_compat
-                + 0.17 * urgency
+                0.36 * tfidf_sim
+                + 0.20 * format_compat
+                + 0.16 * diff_compat
+                + 0.16 * urgency
+                + 0.12 * goal_compat
             )
             norm_score = round(float(max(0.0, min(1.0, blended))), 6)
 
