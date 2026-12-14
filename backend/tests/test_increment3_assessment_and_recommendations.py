@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 from app.core.enums import UserRole
 from app.core.security import create_access_token
 from app.models.assessment import Answer, TestAttempt
-from app.models.catalog import Question, Topic
+from app.models.catalog import Question, Resource, Topic
+from app.models.progress import Feedback
 from app.models.user import User
 from scripts.seed_data import seed_database
 from tests.test_foundation import client, db_session  # noqa: F401
@@ -464,3 +465,53 @@ def test_cold_start_goal_prioritizes_selected_track_topics_before_diagnostic(
         headers=student_headers,
     ).json()
     assert rec_come["priority_topics"][0]["topic_id"] == str(come_discrete.topic_id)
+
+
+def test_popularity_uses_alternate_formats_only_to_fill_spare_slots(
+    client: TestClient,  # noqa: F811
+    db_session: Session,  # noqa: F811
+) -> None:
+    seed_database(db_session)
+    student = db_session.scalar(select(User).where(User.email == "student@learnpath.local"))
+    topic = db_session.scalar(select(Topic).where(Topic.slug == "variables"))
+    assert student is not None and topic is not None
+
+    headers = _auth_headers_for_email(db_session, student.email, UserRole.STUDENT)
+    profile = client.put(
+        "/api/v1/profile",
+        headers=headers,
+        json={
+            "display_name": "Video Learner",
+            "learning_goal": "PYTHON_FUNDAMENTALS",
+            "experience_level": "BEGINNER",
+            "preferred_formats": ["VIDEO"],
+            "preferred_language": "en",
+        },
+    )
+    assert profile.status_code == 200
+
+    alternates = db_session.scalars(
+        select(Resource).where(
+            Resource.topic_id == topic.topic_id,
+            Resource.language == "en",
+            Resource.content_type != "VIDEO",
+        )
+    ).all()
+    assert len(alternates) >= 3
+    db_session.add_all(
+        Feedback(student_id=student.user_id, resource_id=resource.resource_id, rating=5)
+        for resource in alternates
+    )
+    db_session.commit()
+
+    response = client.get(
+        "/api/v1/recommendations",
+        params={"topic_id": str(topic.topic_id), "strategy": "popularity", "limit": 3},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["fallback_reason"] == "preferred_format_relaxed"
+    assert [item["format_fallback_used"] for item in result["items"]] == [False, False, True]
+    assert [item["content_type"] for item in result["items"][:2]] == ["VIDEO", "VIDEO"]
+    assert result["items"][2]["resource_id"] == min(str(row.resource_id) for row in alternates)
