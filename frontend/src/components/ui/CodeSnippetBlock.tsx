@@ -388,6 +388,18 @@ function resolveSnippetSpec(
   if (topicLower.includes('cybersecurity')) {
     return { label: 'Security Config & Trace', prismLanguage: 'bash' };
   }
+  if (topicLower.includes('computer organization') || topicLower.includes('architecture')) {
+    return { label: 'Architecture / Pipeline', prismLanguage: 'clike' };
+  }
+  if (topicLower.includes('operating systems')) {
+    return { label: 'OS Concurrency & Paging', prismLanguage: 'clike' };
+  }
+  if (topicLower.includes('discrete')) {
+    return { label: 'Discrete Logic & Proofs', prismLanguage: 'markdown' };
+  }
+  if (topicLower.includes('software engineering')) {
+    return { label: 'Software Engineering Spec', prismLanguage: 'bash' };
+  }
 
   const trimmed = code.trim();
   if (/\b(public\s+static|System\.out\.print|ArrayList<|class\s+\w+\s*\{)/.test(trimmed)) {

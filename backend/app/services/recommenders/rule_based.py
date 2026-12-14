@@ -13,7 +13,7 @@ from app.services.recommenders.base import (
     RankedCandidate,
     StudentRecommendationContext,
 )
-from scripts.dogus.course_registry import program_track
+from scripts.dogus.course_registry import COMPUTER_ENGINEERING_CORE_SLUGS, program_track
 
 _FORMAT_LABELS: dict[ContentType, str] = {
     ContentType.VIDEO: "Video",
@@ -217,6 +217,7 @@ def _difficulty_alignment_score(
 
 def _goal_alignment_bonus(candidate: CandidateResource, learning_goal: str) -> float:
     normalized_goal = learning_goal.strip().upper()
+    keyword_goal = normalized_goal
     track_bonus = 0.0
     if (
         normalized_goal == "DOGUS_COMPUTER_ENGINEERING"
@@ -224,8 +225,14 @@ def _goal_alignment_bonus(candidate: CandidateResource, learning_goal: str) -> f
         and candidate.topic_slug in set(program_track())
     ):
         track_bonus = 3.0
+    elif (
+        normalized_goal == "COMPUTER_ENGINEERING_CORE"
+        and candidate.topic_slug in COMPUTER_ENGINEERING_CORE_SLUGS
+    ):
+        track_bonus = 3.0
+        keyword_goal = "DOGUS_COMPUTER_ENGINEERING"
 
-    keywords = _GOAL_KEYWORDS.get(normalized_goal)
+    keywords = _GOAL_KEYWORDS.get(keyword_goal)
     if not keywords:
         raw_tokens = [tok.lower() for tok in learning_goal.replace("_", " ").split() if len(tok) >= 3]
         keywords = tuple(raw_tokens)

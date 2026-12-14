@@ -299,6 +299,7 @@ def test_multidisciplinary_track_diagnostics_and_goal_recommendations(
 
     expected_counts = {
         "python": 12,
+        "come": 12,
         "networks": 6,
         "matlab": 6,
         "italian": 6,
@@ -372,3 +373,94 @@ def test_multidisciplinary_track_diagnostics_and_goal_recommendations(
     rec_items = cbf_recs.json()["items"]
     assert len(rec_items) == 5
     assert any(it["topic_id"] == str(ip_topic.topic_id) for it in rec_items)
+
+
+def test_cold_start_goal_prioritizes_selected_track_topics_before_diagnostic(
+    client: TestClient,  # noqa: F811
+    db_session: Session,  # noqa: F811
+) -> None:
+    seed_database(db_session)
+    student_headers = _auth_headers_for_email(
+        db_session, "student@learnpath.local", UserRole.STUDENT
+    )
+
+    # Choosing ITALIAN_LANGUAGE on an unassessed learner must surface Italian first
+    prof_it = client.put(
+        "/api/v1/profile",
+        headers=student_headers,
+        json={
+            "display_name": "Italian Learner",
+            "learning_goal": "ITALIAN_LANGUAGE",
+            "experience_level": "BEGINNER",
+            "preferred_formats": ["VIDEO", "EXERCISE"],
+            "preferred_language": "en",
+        },
+    )
+    assert prof_it.status_code == 200
+
+    italian_intro = db_session.scalar(select(Topic).where(Topic.slug == "italian-greetings"))
+    assert italian_intro is not None
+
+    lp_it = client.get("/api/v1/learning-path", headers=student_headers).json()
+    assert lp_it["recommended_next_topic_id"] == str(italian_intro.topic_id)
+
+    rec_it = client.get(
+        "/api/v1/recommendations?strategy=hybrid&limit=5",
+        headers=student_headers,
+    ).json()
+    assert rec_it["priority_topics"][0]["topic_id"] == str(italian_intro.topic_id)
+    assert rec_it["items"][0]["topic_id"] == str(italian_intro.topic_id)
+
+    # Choosing SYSTEMS_AND_SQL on an unassessed learner must surface SQL/Linux first
+    prof_sys = client.put(
+        "/api/v1/profile",
+        headers=student_headers,
+        json={
+            "display_name": "Systems Learner",
+            "learning_goal": "SYSTEMS_AND_SQL",
+            "experience_level": "INTERMEDIATE",
+            "preferred_formats": ["ARTICLE", "EXERCISE"],
+            "preferred_language": "en",
+        },
+    )
+    assert prof_sys.status_code == 200
+
+    sql_topic = db_session.scalar(select(Topic).where(Topic.slug == "sql-relational"))
+    assert sql_topic is not None
+
+    lp_sys = client.get("/api/v1/learning-path", headers=student_headers).json()
+    assert lp_sys["recommended_next_topic_id"] == str(sql_topic.topic_id)
+
+    rec_sys = client.get(
+        "/api/v1/recommendations?strategy=cbf&limit=5",
+        headers=student_headers,
+    ).json()
+    assert rec_sys["priority_topics"][0]["topic_id"] == str(sql_topic.topic_id)
+
+    # Choosing COMPUTER_ENGINEERING_CORE surfaces Doğuş COME 211 first
+    prof_come = client.put(
+        "/api/v1/profile",
+        headers=student_headers,
+        json={
+            "display_name": "COME Student",
+            "learning_goal": "COMPUTER_ENGINEERING_CORE",
+            "experience_level": "INTERMEDIATE",
+            "preferred_formats": ["VIDEO", "ARTICLE"],
+            "preferred_language": "en",
+        },
+    )
+    assert prof_come.status_code == 200
+
+    come_discrete = db_session.scalar(
+        select(Topic).where(Topic.slug == "come211-logic-proofs")
+    )
+    assert come_discrete is not None
+
+    lp_come = client.get("/api/v1/learning-path", headers=student_headers).json()
+    assert lp_come["recommended_next_topic_id"] == str(come_discrete.topic_id)
+
+    rec_come = client.get(
+        "/api/v1/recommendations?strategy=rule_based&limit=5",
+        headers=student_headers,
+    ).json()
+    assert rec_come["priority_topics"][0]["topic_id"] == str(come_discrete.topic_id)

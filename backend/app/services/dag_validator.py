@@ -16,6 +16,10 @@ class DAGCycleError(ValueError):
     """Raised when adding prerequisite edges would create a self-loop or cycle."""
 
 
+class QuestionVersionConflictError(ValueError):
+    """Raised when a versioned question update targets a superseded row."""
+
+
 _catalog_generation: int = 0
 _catalog_invalidation_hooks: list[Callable[[], None]] = []
 
@@ -92,22 +96,56 @@ def is_question_answered(db: Session, question_id: UUID) -> bool:
     return bool(count and count > 0)
 
 
+def is_latest_question_version(db: Session, question: Question) -> bool:
+    """Returns whether `question` is the sole leaf in its version lineage."""
+    root = question
+    ancestors: set[UUID] = {question.question_id}
+    while root.previous_question_id is not None:
+        parent_id = root.previous_question_id
+        if parent_id in ancestors:
+            return False
+        parent = db.get(Question, parent_id)
+        if parent is None:
+            break
+        ancestors.add(parent.question_id)
+        root = parent
+
+    frontier = [root]
+    visited: set[UUID] = set()
+    leaf_id = root.question_id
+    while frontier:
+        parent = frontier.pop()
+        if parent.question_id in visited:
+            return False
+        visited.add(parent.question_id)
+        children = db.scalars(
+            select(Question).where(Question.previous_question_id == parent.question_id)
+        ).all()
+        if len(children) > 1:
+            return False
+        if children:
+            child = children[0]
+            leaf_id = child.question_id
+            frontier.append(child)
+
+    return leaf_id == question.question_id
+
+
 def apply_question_update(
     db: Session,
     question: Question,
     payload: QuestionUpdate,
     admin_user_id: UUID,
 ) -> tuple[Question, bool]:
-    """Updates a question while preserving historical TestAttempt/Answer integrity (FR12).
+    """Updates a question while preserving assessment integrity (FR12).
 
-    - If the question has already been answered in any exam AND any substantive field
-      (topic, stem, code snippet, options, answer key, explanation, or difficulty) changes:
-      1. The existing row's content is left untouched and marked `is_active = False`.
-      2. A new row is inserted with `version = old.version + 1` and
-         `previous_question_id = old.question_id`.
-    - Otherwise (unanswered question or status-only toggle), updates the row in place.
+    - Any substantive content change creates a new question version.
+    - The previous version is preserved and marked inactive.
+    - Ongoing exams continue using the original question version.
+    - Historical TestAttempt and Answer records remain unchanged.
+    - Status-only updates do not create a new version.
 
-    Returns `(resulting_question, created_new_version)`.
+    Returns (resulting_question, created_new_version).
     """
     fields_set = payload.model_fields_set
 
@@ -128,22 +166,22 @@ def apply_question_update(
         next_snippet = question.code_snippet
 
     next_opt_a = (
-        payload.option_a.strip()
+        payload.option_a
         if "option_a" in fields_set and payload.option_a is not None
         else question.option_a
     )
     next_opt_b = (
-        payload.option_b.strip()
+        payload.option_b
         if "option_b" in fields_set and payload.option_b is not None
         else question.option_b
     )
     next_opt_c = (
-        payload.option_c.strip()
+        payload.option_c
         if "option_c" in fields_set and payload.option_c is not None
         else question.option_c
     )
     next_opt_d = (
-        payload.option_d.strip()
+        payload.option_d
         if "option_d" in fields_set and payload.option_d is not None
         else question.option_d
     )
@@ -181,9 +219,11 @@ def apply_question_update(
         or next_difficulty != question.difficulty
     )
 
-    answered = is_question_answered(db, question.question_id)
-
-    if answered and substantive_changed:
+    if substantive_changed:
+        if not question.is_active or not is_latest_question_version(db, question):
+            raise QuestionVersionConflictError(
+                "Only the active latest question version can be edited."
+            )
         question.is_active = False
         new_version = Question(
             topic_id=next_topic_id,
@@ -204,6 +244,11 @@ def apply_question_update(
         db.add(new_version)
         db.flush()
         return new_version, True
+
+    if next_is_active and not question.is_active and not is_latest_question_version(db, question):
+        raise QuestionVersionConflictError(
+            "A superseded question version cannot be reactivated."
+        )
 
     question.topic_id = next_topic_id
     question.question_text = next_text

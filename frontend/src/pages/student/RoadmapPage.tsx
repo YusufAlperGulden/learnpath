@@ -24,10 +24,11 @@ import {
 
 const TRACK_COLUMN_INDEX: Record<Exclude<LegacyTrackKey, 'all'>, number> = {
   python: 0,
-  networks: 1,
-  systems: 2,
-  matlab: 3,
-  italian: 4,
+  come: 1,
+  networks: 2,
+  systems: 3,
+  matlab: 4,
+  italian: 5,
 };
 
 export function RoadmapPage() {

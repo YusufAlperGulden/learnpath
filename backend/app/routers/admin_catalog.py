@@ -29,7 +29,9 @@ from app.schemas.catalog import (
 )
 from app.services.dag_validator import (
     DAGCycleError,
+    QuestionVersionConflictError,
     apply_question_update,
+    is_latest_question_version,
     is_question_answered,
     notify_catalog_changed,
     validate_prerequisite_dag,
@@ -619,10 +621,10 @@ def create_question(
         created_by=current_admin.user_id,
         question_text=payload.question_text.strip(),
         code_snippet=snippet,
-        option_a=payload.option_a.strip(),
-        option_b=payload.option_b.strip(),
-        option_c=payload.option_c.strip(),
-        option_d=payload.option_d.strip(),
+        option_a=payload.option_a,
+        option_b=payload.option_b,
+        option_c=payload.option_c,
+        option_d=payload.option_d,
         correct_option=payload.correct_option.value,
         explanation=payload.explanation.strip(),
         difficulty=payload.difficulty.value,
@@ -643,7 +645,12 @@ def update_question(
     current_admin: Annotated[User, Depends(require_admin)],
     db: Annotated[Session, Depends(get_db)],
 ) -> QuestionAdminRead:
-    question = db.get(Question, question_id)
+    question = db.scalar(
+        select(Question)
+        .where(Question.question_id == question_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if question is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found.")
 
@@ -654,12 +661,16 @@ def update_question(
     ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Topic not found.")
 
-    updated_question, versioned = apply_question_update(
-        db=db,
-        question=question,
-        payload=payload,
-        admin_user_id=current_admin.user_id,
-    )
+    try:
+        updated_question, versioned = apply_question_update(
+            db=db,
+            question=question,
+            payload=payload,
+            admin_user_id=current_admin.user_id,
+        )
+    except QuestionVersionConflictError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     db.commit()
     db.refresh(updated_question)
     topic = db.get(Topic, updated_question.topic_id)
@@ -688,9 +699,25 @@ def patch_question_status(
     payload: ActiveStatusPatch,
     db: Annotated[Session, Depends(get_db)],
 ) -> QuestionAdminRead:
-    question = db.get(Question, question_id)
+    question = db.scalar(
+        select(Question)
+        .where(Question.question_id == question_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if question is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found.")
+
+    if (
+        payload.is_active
+        and not question.is_active
+        and not is_latest_question_version(db, question)
+    ):
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A superseded question version cannot be reactivated.",
+        )
 
     question.is_active = payload.is_active
     db.commit()

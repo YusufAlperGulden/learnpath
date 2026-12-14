@@ -29,7 +29,12 @@ from app.schemas.assessment import (
     TopicScoreRead,
 )
 from app.services.mastery import calculate_mastery_status
-from scripts.dogus.course_registry import course_tracks, program_track, semester_tracks
+from scripts.dogus.course_registry import (
+    COMPUTER_ENGINEERING_CORE_SLUGS,
+    course_tracks,
+    program_track,
+    semester_tracks,
+)
 
 logger = get_logger("assessment")
 
@@ -66,6 +71,7 @@ LEGACY_TRACK_SLUGS: dict[str, tuple[str, ...]] = {
         "git-linux-cli",
         "cyber-network-defense",
     ),
+    "come": COMPUTER_ENGINEERING_CORE_SLUGS,
 }
 
 

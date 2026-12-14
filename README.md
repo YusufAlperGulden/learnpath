@@ -73,7 +73,7 @@ pip install -r requirements.txt
 # Apply the 13-table PostgreSQL schema
 alembic upgrade head
 
-# Seed 6 Python DAG topics, 54 curated resources (en & tr), 42 code questions, and demo users
+# Seed the expanded curriculum: 372 topics, 2,616 curated resources (en & tr), 2,238 questions, and demo users
 python -m scripts.seed_data
 
 # (Optional) Seed the 48-student interaction cohort (~622 chronological 1–5 ratings) for CF/Hybrid
@@ -114,7 +114,7 @@ LearnPath includes three ready-to-use portable demo modes so classmates and inst
 ### Option A — Present Directly in Any Classroom Browser (GitHub Codespaces)
 1. Open `https://github.com/YusufAlperGulden/learnpath` in Chrome, Firefox, or Edge on any school computer.
 2. Click **Code -> Codespaces -> Create codespace on main** (or `develop`).
-3. `.devcontainer/devcontainer.json` automatically starts PostgreSQL 16, applies the 13-table schema, seeds the 54-resource Python catalog + 48-learner cohort, launches FastAPI (`:8000`) and Vite (`:5173`), and opens the live app in a browser tab.
+3. `.devcontainer/devcontainer.json` automatically starts PostgreSQL 16, applies the 13-table schema, seeds the expanded 372-topic / 2,616-resource / 2,238-question catalog + 48-learner cohort, launches FastAPI (`:8000`) and Vite (`:5173`), and opens the live app in a browser tab.
 
 ### Option B — Deploy a Permanent Public HTTPS Link on Render (`render.yaml`)
 1. Sign in at `https://dashboard.render.com` with your GitHub account.
@@ -184,5 +184,5 @@ npm run build
 1. **Answer-Key Confidentiality & Zero Draft Orphans (`FR03`)**: `GET /api/v1/assessments/questions` never serializes `correct_option` or `explanation` and writes zero DB rows until submission, binding `student_id`, `attempt_id`, and `question_ids` inside a signed `test_session_token`.
 2. **Atomic, Idempotent Grading & Skipped-Question Support (`FR04`, `NFR-04`)**: `POST /api/v1/assessments/submit` commits `TestAttempt`, `Answer` (`selected_option = NULL` recorded as `is_correct = False`), `TopicScore`, and `TopicProgress` in one transaction with duplicate-click idempotency on `attempt_id`.
 3. **Dual Progress & Latest-Attempt Mastery (`FR05`, `FR08`)**: `OPENED` resource clicks never mark resources `COMPLETED`; manual topic checkboxes (`is_manually_completed`) never unlock DAG prerequisites; exam mastery (`>= 70%` -> `MASTERED`, `< 70%` -> `NEEDS_PRACTICE`) recalculates truthfully from the latest attempt.
-4. **Catalog Audit Integrity (`FR11`, `FR12`)**: Historical resources use soft deactivation (`is_active = False`), and editing an already-answered question preserves the old version untouched while creating `version + 1` linked via `previous_question_id`.
+4. **Catalog Audit Integrity (`FR10`, `FR11`, `FR12`)**: Historical resources use soft deactivation (`is_active = False`). Any substantive question change preserves the previous version, marks it inactive, and creates `version + 1` linked via `previous_question_id`. Ongoing and completed assessments retain their original question versions. Status-only updates do not create a new version.
 5. **Cold-Start Honesty & Leak-Free ML (`Section 3.4.4`, `FR07`)**: Unrated items remain strictly unknown (never imputed as `0`), `TfidfVectorizer` and `CF`/`Popularity` never see test labels, and `Hybrid` falls back to content/profile signals (`fallback_reason = "cold_start_insufficient_neighbors"`) without fabricating peer claims when neighbor support is unavailable.

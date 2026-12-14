@@ -11,6 +11,7 @@ import {
 export type LegacyTrackKey =
   | 'all'
   | 'python'
+  | 'come'
   | 'networks'
   | 'matlab'
   | 'italian'
@@ -102,6 +103,22 @@ export const SUBJECT_TRACKS: readonly SubjectTrackMeta[] = [
     examTitle: 'Python Placement Test',
     slugs: PYTHON_SLUGS,
     kind: 'LEGACY',
+  },
+  {
+    key: 'come',
+    label: 'Computer Engineering Core (COME)',
+    shortLabel: 'COME Core',
+    diagnosticCount: 12,
+    topicCount: 6,
+    examTitle: 'Computer Engineering Placement Test',
+    slugs: [
+      'come211-logic-proofs',
+      'come207-cpp-classes-raii',
+      'come218-linear-structures',
+      'come226-data-rep-isa',
+      'come361-processes-threads-scheduling',
+      'come342-sdlc-agile-requirements',
+    ],
   },
   {
     key: 'networks',
@@ -231,6 +248,19 @@ export function saveDogusTrackPreference(track: SubjectTrackKey): void {
 
 export function inferTrackFromTopic(slugOrName: string): Exclude<LegacyTrackKey, 'all'> {
   const lower = slugOrName.toLowerCase();
+  if (
+    lower.startsWith('come-') ||
+    lower.includes('come 2') ||
+    lower.includes('come 3') ||
+    lower.includes('come software') ||
+    lower.includes('discrete computational') ||
+    lower.includes('object-oriented programming') ||
+    lower.includes('computer organization') ||
+    lower.includes('operating systems') ||
+    lower.includes('software engineering')
+  ) {
+    return 'come';
+  }
   if (lower.startsWith('net-') || lower.includes('computer networks')) {
     return 'networks';
   }
@@ -260,6 +290,7 @@ export function inferDefaultTrackFromGoal(learningGoal?: string | null): Subject
   if (goal === 'DOGUS_COMPUTER_ENGINEERING') {
     return getSavedDogusSemester() ?? 'dogus-ce';
   }
+  if (goal === 'COMPUTER_ENGINEERING_CORE') return 'come';
   if (goal === 'COMPUTER_NETWORKS') return 'networks';
   if (goal === 'MATLAB_ENGINEERING') return 'matlab';
   if (goal === 'ITALIAN_LANGUAGE') return 'italian';
@@ -280,6 +311,9 @@ export function describeGoalHeadline(learningGoal?: string | null): string {
   const goal = (learningGoal || '').trim().toUpperCase();
   if (goal === 'DOGUS_COMPUTER_ENGINEERING') {
     return 'Your Doğuş University Computer Engineering path starts here.';
+  }
+  if (goal === 'COMPUTER_ENGINEERING_CORE') {
+    return 'Your Doğuş Computer Engineering core path starts here.';
   }
   if (goal === 'COMPUTER_NETWORKS') {
     return 'Your Computer Networks Engineering path starts here.';
