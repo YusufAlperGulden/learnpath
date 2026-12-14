@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -305,23 +305,28 @@ def test_answer_key_confidentiality_and_test_session_token_binding() -> None:
         decode_test_session_token(access_token)
 
 
-def test_seeded_local_demo_accounts_can_log_in_via_http(
+def test_seeded_demo_student_can_log_in_without_creating_a_default_admin(
     client: TestClient,
     db_session: Session,
 ) -> None:
     from scripts.seed_data import seed_database
 
     seed_database(db_session)
-
-    for email, password, expected_role in (
-        ("student@learnpath.local", "StudentPass123!", "STUDENT"),
-        ("admin@learnpath.local", "AdminPass123!", "ADMIN"),
-    ):
-        res = client.post(
-            "/api/v1/auth/login",
-            json={"email": email, "password": password},
+    assert (
+        db_session.scalar(
+            select(User).where(User.email == "admin@learnpath.local")
         )
-        assert res.status_code == 200, res.text
-        body = res.json()
-        assert body["user"]["email"] == email
-        assert body["user"]["role"] == expected_role
+        is None
+    )
+
+    res = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "student@learnpath.local",
+            "password": "StudentPass123!",
+        },
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["user"]["email"] == "student@learnpath.local"
+    assert body["user"]["role"] == "STUDENT"

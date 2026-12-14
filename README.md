@@ -97,11 +97,12 @@ npm run dev
 
 Visit `http://localhost:5173` in Chrome, Firefox, or Edge.
 
-### Default Seeded Demo Accounts
+### Demo and Admin Account Setup
+
+The seed process does not create an ADMIN account or ship a default admin password. To provision the first admin, register the intended account, set `BOOTSTRAP_ADMIN_EMAIL` in the deployment environment to that existing account's email, and redeploy. Startup promotes only that account and disables the legacy demo admin if present. Remove the setting after the promotion; it is reapplied on every startup while configured. Public registration continues to create STUDENT accounts only.
 
 | Role | Email | Password | Seeded State |
 | :--- | :--- | :--- | :--- |
-| `ADMIN` | `admin@learnpath.local` | `AdminPass123!` | Full access to Topic DAG, Question Versioning, and Resource Catalog Studio |
 | `STUDENT` | `student@learnpath.local` | `StudentPass123!` | Cold-start `BEGINNER` profile (`PYTHON_FUNDAMENTALS`, `VIDEO` + `EXERCISE`, `en`) |
 | `STUDENT (Cohort)` | `cohort-01@learnpath.local` .. `cohort-48@learnpath.local` | `CohortLearner123!` | `cohort-01..40` warm-start learners; `cohort-41..48` cold-start test learners |
 

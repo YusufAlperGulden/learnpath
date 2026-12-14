@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.enums import UserRole
-from app.core.security import create_access_token
+from app.core.security import create_access_token, hash_password
 from app.models.catalog import Question, Topic
 from app.models.progress import Feedback, SavedResource
 from app.models.user import User
@@ -190,7 +190,14 @@ def test_bookmarks_idempotency_soft_delete_resilience_and_feedback_upsert(
 ) -> None:
     seed_database(db_session)
     student_headers = _headers(db_session, "student@learnpath.local", UserRole.STUDENT)
-    admin_headers = _headers(db_session, "admin@learnpath.local", UserRole.ADMIN)
+    admin = User(
+        email="test-admin-inc4@learnpath.local",
+        password_hash=hash_password("increment4-test-admin-password"),
+        role=UserRole.ADMIN.value,
+    )
+    db_session.add(admin)
+    db_session.commit()
+    admin_headers = _headers(db_session, admin.email, UserRole.ADMIN)
 
     recs = client.get("/api/v1/recommendations?limit=5", headers=student_headers).json()
     res_id = recs["items"][0]["resource_id"]

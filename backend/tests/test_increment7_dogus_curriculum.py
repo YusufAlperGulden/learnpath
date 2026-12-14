@@ -175,7 +175,13 @@ def test_dogus_course_semester_program_diagnostics_and_40_question_cap(
 ) -> None:
     seed_database(db_session)
     student = db_session.scalar(select(User).where(User.email == "student@learnpath.local"))
-    admin = db_session.scalar(select(User).where(User.email == "admin@learnpath.local"))
+    admin = User(
+        email="test-admin-dogus@learnpath.local",
+        password_hash=hash_password("dogus-test-admin-password"),
+        role=UserRole.ADMIN.value,
+    )
+    db_session.add(admin)
+    db_session.commit()
     assert student is not None and admin is not None
     headers = {"Authorization": f"Bearer {create_access_token(user_id=student.user_id, role=UserRole.STUDENT)}"}
 

@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
     TEST_SESSION_EXPIRE_MINUTES: int = 120
+    BOOTSTRAP_ADMIN_EMAIL: str | None = None
     GEMINI_API_KEY: SecretStr | None = None
     GEMINI_MODEL: str = "gemini-3.8-flash"
     GEMINI_REQUEST_TIMEOUT_SECONDS: int = 8
