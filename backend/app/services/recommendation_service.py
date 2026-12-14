@@ -463,8 +463,10 @@ def generate_student_recommendations(
 
     if len(preferred_candidates) >= limit or not relaxed_candidates:
         candidate_pool = preferred_candidates
+        rank_limit = limit
     else:
         candidate_pool = preferred_candidates + relaxed_candidates
+        rank_limit = len(candidate_pool)
 
     context = StudentRecommendationContext(
         student_id=student.user_id,
@@ -484,19 +486,19 @@ def generate_student_recommendations(
 
     ranked: list[RankedCandidate]
     if strategy == "rule_based":
-        ranked = _rule_recommender.rank(candidate_pool, context, limit=limit)
+        ranked = _rule_recommender.rank(candidate_pool, context, limit=rank_limit)
     elif strategy == "popularity":
         pop_ranker = PopularityRecommender().fit(_load_all_interactions(db))
-        ranked = pop_ranker.rank(candidate_pool, context, limit=limit)
+        ranked = pop_ranker.rank(candidate_pool, context, limit=rank_limit)
     elif strategy == "cbf":
         cbf_ranker = _get_or_fit_cached_cbf(db)
-        ranked = cbf_ranker.rank(candidate_pool, context, limit=limit)
+        ranked = cbf_ranker.rank(candidate_pool, context, limit=rank_limit)
     elif strategy == "cf":
         cf_ranker = CollaborativeFilteringRecommender().fit(_load_all_interactions(db))
         if candidate_pool and not cf_ranker.has_collaborative_support(candidate_pool, context):
             fallback_applied = True
             fallback_reason = fallback_reason or "cold_start_insufficient_neighbors"
-        ranked = cf_ranker.rank(candidate_pool, context, limit=limit)
+        ranked = cf_ranker.rank(candidate_pool, context, limit=rank_limit)
     else:  # strategy == "hybrid"
         cbf_ranker = _get_or_fit_cached_cbf(db)
         cf_ranker = CollaborativeFilteringRecommender().fit(_load_all_interactions(db))
@@ -505,11 +507,15 @@ def generate_student_recommendations(
             cf=cf_ranker,
             cbf_weight=get_validated_hybrid_cbf_weight(),
         )
-        outcome = hybrid_ranker.rank_with_diagnostics(candidate_pool, context, limit=limit)
+        outcome = hybrid_ranker.rank_with_diagnostics(candidate_pool, context, limit=rank_limit)
         ranked = outcome.items
         if outcome.cold_start_fallback and candidate_pool:
             fallback_applied = True
             fallback_reason = fallback_reason or "cold_start_insufficient_neighbors"
+
+    # Fill spare slots with alternate formats, preserving the model order within each group.
+    ranked.sort(key=lambda item: item.format_fallback_used)
+    ranked = ranked[:limit]
 
     if any(item.format_fallback_used for item in ranked):
         fallback_applied = True
