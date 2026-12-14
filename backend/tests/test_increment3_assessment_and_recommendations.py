@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.enums import UserRole
-from app.core.security import create_access_token
+from app.core.security import create_access_token, hash_password
 from app.models.assessment import Answer, TestAttempt
 from app.models.catalog import Question, Topic
 from app.models.user import User
@@ -121,8 +121,15 @@ def test_atomic_submit_skipped_answers_idempotency_mid_exam_edit_and_latency_bud
     student_headers = _auth_headers_for_email(
         db_session, "student@learnpath.local", UserRole.STUDENT
     )
+    admin = User(
+        email="test-admin-inc3@learnpath.local",
+        password_hash=hash_password("increment3-test-admin-password"),
+        role=UserRole.ADMIN.value,
+    )
+    db_session.add(admin)
+    db_session.commit()
     admin_headers = _auth_headers_for_email(
-        db_session, "admin@learnpath.local", UserRole.ADMIN
+        db_session, admin.email, UserRole.ADMIN
     )
 
     packet = client.get(

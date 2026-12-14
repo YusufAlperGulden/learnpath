@@ -3,12 +3,14 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.enums import ResourceProgressStatus, TestType, UserRole
-from app.core.security import create_access_token, hash_password
+from app.core.security import create_access_token, hash_password, verify_password
 from app.models.assessment import Answer, TestAttempt
 from app.models.catalog import Question, Resource
 from app.models.progress import Feedback, ResourceProgress, SavedResource
@@ -397,9 +399,50 @@ def test_expanded_curriculum_seed_is_complete_and_idempotent(
     assert first_run.topics_total == 24
     assert first_run.resources_total == 180
     assert first_run.questions_total == 150
+    assert first_run.admin_email is None
 
     # Running a second time must be 100% idempotent with zero duplicate rows
     second_run = seed_database(db_session)
     assert second_run.topics_total == 24
     assert second_run.resources_total == 180
     assert second_run.questions_total == 150
+    assert second_run.admin_email is None
+
+
+def test_admin_bootstrap_promotes_only_an_existing_account_and_disables_legacy_admin(
+    db_session: Session,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    legacy_admin = User(
+        email="admin@learnpath.local",
+        password_hash=hash_password("legacy-password-for-test"),
+        role=UserRole.ADMIN.value,
+    )
+    target_user = User(
+        email="owner@example.com",
+        password_hash=hash_password("test-user-password"),
+        role=UserRole.STUDENT.value,
+    )
+    db_session.add_all([legacy_admin, target_user])
+    db_session.commit()
+
+    monkeypatch.setattr(settings, "BOOTSTRAP_ADMIN_EMAIL", "missing@example.com")
+    with pytest.raises(ValueError, match="existing registered account"):
+        seed_database(db_session)
+
+    assert legacy_admin.role == UserRole.ADMIN.value
+
+    monkeypatch.setattr(settings, "BOOTSTRAP_ADMIN_EMAIL", " Owner@Example.com ")
+    summary = seed_database(db_session)
+    db_session.refresh(legacy_admin)
+    db_session.refresh(target_user)
+
+    assert summary.admin_email == target_user.email
+    assert target_user.role == UserRole.ADMIN.value
+    assert legacy_admin.role == UserRole.STUDENT.value
+    assert not verify_password("legacy-password-for-test", legacy_admin.password_hash)
+
+    monkeypatch.setattr(settings, "BOOTSTRAP_ADMIN_EMAIL", "owner@example.com")
+    repeated = seed_database(db_session)
+    assert repeated.admin_email == target_user.email
+    assert repeated.questions_total == summary.questions_total

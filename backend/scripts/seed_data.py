@@ -1,10 +1,12 @@
 """Idempotent seed runner for LearnPath curriculum DAG, 180 resources, 150 questions, and demo users."""
 
 from dataclasses import dataclass
+from secrets import token_urlsafe
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.enums import (
     ContentType,
@@ -26,42 +28,62 @@ class SeedSummary:
     topics_total: int
     resources_total: int
     questions_total: int
-    admin_email: str
+    admin_email: str | None
     demo_student_email: str
 
 
-def seed_database(db: Session) -> SeedSummary:
-    """Populates default accounts, 24 DAG topics, 180 resources, and 150 questions idempotently."""
-    existing_topics_cnt = db.scalar(select(func.count()).select_from(Topic)) or 0
-    existing_resources_cnt = db.scalar(select(func.count()).select_from(Resource)) or 0
-    existing_questions_cnt = db.scalar(select(func.count()).select_from(Question)) or 0
-    admin = db.scalar(select(User).where(User.email == "admin@learnpath.local"))
-    demo_student = db.scalar(select(User).where(User.email == "student@learnpath.local"))
+LEGACY_ADMIN_EMAIL = "admin@learnpath.local"
 
-    if (
-        admin is not None
-        and demo_student is not None
-        and existing_topics_cnt >= len(TOPICS_DATA)
-        and existing_resources_cnt >= len(RESOURCES_DATA)
-        and existing_questions_cnt >= len(QUESTIONS_DATA)
-    ):
-        return SeedSummary(
-            topics_total=int(existing_topics_cnt),
-            resources_total=int(existing_resources_cnt),
-            questions_total=int(existing_questions_cnt),
-            admin_email=admin.email,
-            demo_student_email=demo_student.email,
+
+def seed_database(
+    db: Session,
+    *,
+    bootstrap_admin_email: str | None = None,
+) -> SeedSummary:
+    """Seeds the catalog and demo student; promotes only an explicitly configured account."""
+    configured_email = (
+        settings.BOOTSTRAP_ADMIN_EMAIL
+        if bootstrap_admin_email is None
+        else bootstrap_admin_email
+    )
+    normalized_email = (configured_email or "").strip().lower() or None
+    if normalized_email == LEGACY_ADMIN_EMAIL:
+        raise ValueError("BOOTSTRAP_ADMIN_EMAIL cannot target the legacy demo account.")
+
+    admin = None
+    if normalized_email is not None:
+        admin = db.scalar(
+            select(User).where(func.lower(User.email) == normalized_email)
         )
+        if admin is None:
+            raise ValueError(
+                "BOOTSTRAP_ADMIN_EMAIL must match an existing registered account."
+            )
+
+    legacy_admin = db.scalar(
+        select(User).where(func.lower(User.email) == LEGACY_ADMIN_EMAIL)
+    )
+    if (
+        legacy_admin is not None
+        and legacy_admin is not admin
+        and legacy_admin.role == UserRole.ADMIN.value
+    ):
+        legacy_admin.role = UserRole.STUDENT.value
+        legacy_admin.password_hash = hash_password(token_urlsafe(32))
+        logger.info("Disabled the legacy demo admin account.")
+
+    if admin is not None and admin.role != UserRole.ADMIN.value:
+        admin.role = UserRole.ADMIN.value
+        logger.info("Promoted the configured admin account.")
 
     if admin is None:
-        admin = User(
-            email="admin@learnpath.local",
-            password_hash=hash_password("AdminPass123!"),
-            role=UserRole.ADMIN.value,
+        admin = db.scalar(
+            select(User)
+            .where(User.role == UserRole.ADMIN.value)
+            .order_by(User.created_at, User.user_id)
         )
-        db.add(admin)
-        db.flush()
-        logger.info("Created default admin account: admin@learnpath.local")
+
+    demo_student = db.scalar(select(User).where(User.email == "student@learnpath.local"))
 
     if demo_student is None:
         demo_student = User(
@@ -83,6 +105,26 @@ def seed_database(db: Session) -> SeedSummary:
         )
         db.flush()
         logger.info("Created default student account: student@learnpath.local")
+
+    existing_topics_cnt = db.scalar(select(func.count()).select_from(Topic)) or 0
+    existing_resources_cnt = db.scalar(select(func.count()).select_from(Resource)) or 0
+    existing_questions_cnt = db.scalar(select(func.count()).select_from(Question)) or 0
+
+    if (
+        existing_topics_cnt >= len(TOPICS_DATA)
+        and existing_resources_cnt >= len(RESOURCES_DATA)
+        and existing_questions_cnt >= len(QUESTIONS_DATA)
+    ):
+        db.commit()
+        return SeedSummary(
+            topics_total=int(existing_topics_cnt),
+            resources_total=int(existing_resources_cnt),
+            questions_total=int(existing_questions_cnt),
+            admin_email=admin.email if admin is not None else None,
+            demo_student_email=demo_student.email,
+        )
+
+    catalog_owner = admin or demo_student
 
     topics_by_slug: dict[str, Topic] = {}
     for item in TOPICS_DATA:
@@ -124,7 +166,7 @@ def seed_database(db: Session) -> SeedSummary:
             db.add(
                 Resource(
                     topic_id=topics_by_slug[res["topic_slug"]].topic_id,
-                    created_by=admin.user_id,
+                    created_by=catalog_owner.user_id,
                     title=res["title"],
                     description=res["description"],
                     external_url=res["external_url"],
@@ -147,7 +189,7 @@ def seed_database(db: Session) -> SeedSummary:
             db.add(
                 Question(
                     topic_id=target_topic_id,
-                    created_by=admin.user_id,
+                    created_by=catalog_owner.user_id,
                     question_text=q["question_text"],
                     code_snippet=q["code_snippet"],
                     option_a=q["option_a"],
@@ -179,7 +221,7 @@ def seed_database(db: Session) -> SeedSummary:
         topics_total=total_topics,
         resources_total=total_resources,
         questions_total=total_questions,
-        admin_email=admin.email,
+        admin_email=admin.email if admin is not None else None,
         demo_student_email=demo_student.email,
     )
 
