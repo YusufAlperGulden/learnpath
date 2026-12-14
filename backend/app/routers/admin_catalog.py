@@ -29,6 +29,7 @@ from app.schemas.catalog import (
 )
 from app.services.dag_validator import (
     DAGCycleError,
+    QuestionVersionConflictError,
     apply_question_update,
     is_question_answered,
     notify_catalog_changed,
@@ -643,7 +644,12 @@ def update_question(
     current_admin: Annotated[User, Depends(require_admin)],
     db: Annotated[Session, Depends(get_db)],
 ) -> QuestionAdminRead:
-    question = db.get(Question, question_id)
+    question = db.scalar(
+        select(Question)
+        .where(Question.question_id == question_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if question is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found.")
 
@@ -654,12 +660,18 @@ def update_question(
     ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Topic not found.")
 
-    updated_question, versioned = apply_question_update(
-        db=db,
-        question=question,
-        payload=payload,
-        admin_user_id=current_admin.user_id,
-    )
+    try:
+        updated_question, versioned = apply_question_update(
+            db=db,
+            question=question,
+            payload=payload,
+            admin_user_id=current_admin.user_id,
+        )
+    except QuestionVersionConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Question was updated by another request. Reload it before editing.",
+        ) from exc
     db.commit()
     db.refresh(updated_question)
     topic = db.get(Topic, updated_question.topic_id)

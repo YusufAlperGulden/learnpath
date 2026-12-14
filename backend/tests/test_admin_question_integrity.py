@@ -201,3 +201,62 @@ def test_mid_exam_edit_preserves_original_correct_answer(
     assert edited.json()["question_id"] != original_id
     assert edited.json()["version"] == 2
     assert edited.json()["previous_question_id"] == original_id
+
+
+def test_competing_question_edits_only_create_one_next_version(
+    client,  # noqa: F811
+    db_session,  # noqa: F811
+):
+    _, admin_headers, _ = _create_admin_and_student(db_session)
+
+    topic = client.post(
+        "/api/v1/admin/topics",
+        headers=admin_headers,
+        json={
+            "name": "Concurrency Basics",
+            "slug": "concurrency-basics",
+            "description": "Questions about concurrent updates.",
+            "display_order": 1,
+            "prerequisite_topic_ids": [],
+        },
+    )
+    assert topic.status_code == 201
+
+    created = client.post(
+        "/api/v1/admin/questions",
+        headers=admin_headers,
+        json={
+            "topic_id": topic.json()["topic_id"],
+            "question_text": "Which value is first?",
+            "option_a": "A",
+            "option_b": "B",
+            "option_c": "C",
+            "option_d": "D",
+            "correct_option": "A",
+            "explanation": "A is first.",
+            "difficulty": "BEGINNER",
+        },
+    )
+    assert created.status_code == 201
+    original_id = created.json()["question_id"]
+
+    first_edit = client.put(
+        f"/api/v1/admin/questions/{original_id}",
+        headers=admin_headers,
+        json={"question_text": "Which value is now first?"},
+    )
+    competing_edit = client.put(
+        f"/api/v1/admin/questions/{original_id}",
+        headers=admin_headers,
+        json={"question_text": "Which value is second?"},
+    )
+
+    assert first_edit.status_code == 200
+    assert first_edit.json()["version"] == 2
+    assert competing_edit.status_code == 409
+
+    versions = db_session.query(Question).filter(
+        Question.previous_question_id == UUID(original_id)
+    )
+    assert versions.count() == 1
+    assert versions.one().question_text == "Which value is now first?"

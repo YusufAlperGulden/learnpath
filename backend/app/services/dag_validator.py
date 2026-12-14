@@ -16,6 +16,10 @@ class DAGCycleError(ValueError):
     """Raised when adding prerequisite edges would create a self-loop or cycle."""
 
 
+class QuestionVersionConflictError(ValueError):
+    """Raised when a versioned question update targets a superseded row."""
+
+
 _catalog_generation: int = 0
 _catalog_invalidation_hooks: list[Callable[[], None]] = []
 
@@ -181,6 +185,8 @@ def apply_question_update(
     )
 
     if substantive_changed:
+        if not question.is_active:
+            raise QuestionVersionConflictError
         question.is_active = False
         new_version = Question(
             topic_id=next_topic_id,
