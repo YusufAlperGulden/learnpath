@@ -21,7 +21,7 @@ from app.services.recommenders.base import (
     RankedCandidate,
     StudentRecommendationContext,
 )
-from scripts.dogus.course_registry import program_track
+from scripts.dogus.course_registry import COMPUTER_ENGINEERING_CORE_SLUGS, program_track
 
 _FORMAT_LABELS: dict[ContentType, str] = {
     ContentType.VIDEO: "Video",
@@ -64,6 +64,8 @@ def _goal_track_slugs(learning_goal: str) -> frozenset[str]:
     goal_key = learning_goal.strip().upper()
     if goal_key == "DOGUS_COMPUTER_ENGINEERING":
         return frozenset(program_track())
+    if goal_key == "COMPUTER_ENGINEERING_CORE":
+        return frozenset(COMPUTER_ENGINEERING_CORE_SLUGS)
     return _LEGACY_GOAL_TRACK_SLUGS.get(goal_key, frozenset())
 
 _GOAL_QUERY_EXPANSION: dict[str, str] = {
@@ -204,6 +206,8 @@ class ContentBasedRecommender(BaseRecommender):
         )
         if self.use_profile_features:
             goal_key = context.learning_goal.strip().upper()
+            if goal_key == "COMPUTER_ENGINEERING_CORE":
+                goal_key = "DOGUS_COMPUTER_ENGINEERING"
             goal_terms = _GOAL_QUERY_EXPANSION.get(
                 goal_key,
                 context.learning_goal.replace("_", " ").lower(),

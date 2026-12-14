@@ -596,7 +596,7 @@ def build_extra_resources() -> list[dict]:
                     "Listening & Spelling Drill: Double Consonants (`Doppie`) in Italian",
                     "Practice distinguishing minimal pairs such as `pala` vs `palla`, `nono` vs `nonno`, and `casa` vs `cassa`.",
                     ContentType.EXERCISE,
-                    DifficultyLevel.INTERMEDIATE,
+                    DifficultyLevel.ADVANCED,
                     SupportedLanguage.EN,
                     15,
                 ),

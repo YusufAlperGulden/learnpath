@@ -13,7 +13,7 @@ Synchronized across:
 - **Workspace**: `C:\Users\stajyer\.gemini\antigravity\scratch\learnpath`
 - **GitHub Repository**: https://github.com/YusufAlperGulden/learnpath (`develop` = integration branch, `main` = production auto-deployed branch)
 - **Live Cloud Service**: https://learnpath-sfdj.onrender.com (`srv-dc2j89d9fdbs73fru350`)
-- **In-Scope**: Multi-disciplinary curriculum (Python Programming, Computer Networks Engineering, MATLAB & Numerical Computing, Introduction to Italian, and SQL/Linux/Cybersecurity — 18 DAG topics, 138 curated resources, 114 questions); `STUDENT` and `ADMIN` roles; <3-min profile & format setup; diagnostic (full or track-scoped) & topic assessments; prerequisite-aware DAG study path; 5-method explainable recommendations; dual progress, bookmarks & 1–5 ratings; admin catalog, DAG, and versioned question management.
+- **In-Scope**: Multi-disciplinary curriculum (Python Programming, Doğuş Computer Engineering Core `COME 207/211/218/226/361` & Software Engineering, Computer Networks Engineering, MATLAB & Numerical Computing, Introduction to Italian, and SQL/Linux/Cybersecurity — 24 foundational DAG topics, 180 curated resources, and 150 questions, alongside the expanded Doğuş catalog; 372 total seeded topics, 2,616 resources, and 2,238 questions); `STUDENT` and `ADMIN` roles; <3-min profile & format setup; diagnostic (full or track-scoped) & topic assessments; prerequisite-aware DAG study path; 5-method explainable recommendations; dual progress, bookmarks & 1–5 ratings; admin catalog, DAG, and versioned question management.
 - **Strictly Out-of-Scope**: Automated web scraping/video crawling; in-browser code execution/compiler; native mobile binaries/offline app.
 
 | Student ID | Member | Module Ownership |
@@ -51,7 +51,7 @@ Synchronized across:
 | **`FR09`** | Student | Submit `1..5` usefulness rating and optional text comment (`feedback`, unique per `(student_id, resource_id)`). |
 | **`FR10`** | Admin | Resource CRUD (`title`, mandatory TF-IDF `description`, unique `external_url`, `topic_id`, `content_type`, `difficulty`, `language`, `estimated_minutes`), duplicate URL `409` alert with edit link (`Scenario 3 — 4a`), and FK-safe soft deactivation (`is_active = False`). |
 | **`FR11`** | Admin | Create/edit/delete Python curriculum topics and directed prerequisites while pure-Python DFS rejects self-references and cycles (`HTTP 400`). |
-| **`FR12`** | Admin | Question bank CRUD (`question_text`, optional `code_snippet`, `option_a..d`, `correct_option`, `explanation`, `difficulty`); editing an answered question preserves the old row untouched (`is_active = False`) and creates `version + 1` with `previous_question_id`. |
+| **`FR12`** | Admin | Question bank CRUD (`question_text`, optional `code_snippet`, `option_a..d`, `correct_option`, `explanation`, `difficulty`); any substantive question change preserves the previous version, marks it inactive (`is_active = False`), and creates `version + 1` with `previous_question_id`. Ongoing and completed assessments retain their original question versions. Status-only updates do not create a new version. |
 
 ---
 

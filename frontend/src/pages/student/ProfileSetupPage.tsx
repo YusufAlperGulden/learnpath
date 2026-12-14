@@ -31,6 +31,10 @@ const GOAL_CHOICES = [
     label: 'Python Programming — Core syntax, control flow & data structures',
   },
   {
+    value: 'COMPUTER_ENGINEERING_CORE',
+    label: 'Doğuş Computer Engineering (COME) — Discrete Math, OOP, DSA, Architecture, OS & SE',
+  },
+  {
     value: 'COMPUTER_NETWORKS',
     label: 'Computer Networks Engineering — OSI/TCP-IP, subnetting, routing & TLS',
   },
@@ -227,8 +231,9 @@ export function ProfileSetupPage() {
             Set Up Your Learning Profile
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Choose your focus across Python, Computer Networks, MATLAB, Italian, or Systems &amp;
-            Cybersecurity to personalize diagnostics and recommendations.
+            Choose your focus across Python, Computer Engineering (COME), Computer Networks,
+            MATLAB, Italian, or Systems &amp; Cybersecurity to personalize diagnostics and
+            recommendations.
           </p>
         </div>
 

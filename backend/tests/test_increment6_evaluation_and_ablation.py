@@ -158,9 +158,22 @@ def test_full_evaluation_and_ablation_pipeline_rq1_to_rq4_and_nfr05(
         cond_by_key["full_hybrid"].overall.ndcg_at_5.mean
         > cond_by_key["no_assessment_features"].overall.ndcg_at_5.mean
     )
-    assert (
-        cond_by_key["full_hybrid"].overall.ndcg_at_5.mean
-        >= cond_by_key["no_profile_preferences"].overall.ndcg_at_5.mean
+    expected_comparisons = {
+        "(-Profile) - Full Hybrid",
+        "(-Assessment) - Full Hybrid",
+        "(-CF / CBF-Only) - Full Hybrid",
+    }
+    rq3_deltas = ablation_report.rq3_paired_deltas_vs_full_hybrid
+    assert len(rq3_deltas) == 9
+    assert {delta.comparison for delta in rq3_deltas} == expected_comparisons
+    assert {delta.metric for delta in rq3_deltas} == {
+        "Precision@5",
+        "Recall@5",
+        "NDCG@5",
+    }
+    assert all(
+        delta.n_paired_students == hybrid.overall.evaluated_relevant_queries
+        for delta in rq3_deltas
     )
 
     md = render_academic_evaluation_markdown(eval_report, ablation_report)

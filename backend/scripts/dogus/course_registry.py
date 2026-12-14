@@ -11,6 +11,14 @@ from dataclasses import dataclass
 from typing import Literal
 
 BOLOGNA_DETAIL_BASE = "https://obs.dogus.edu.tr/oibs/bologna/progCourseDetails.aspx"
+COMPUTER_ENGINEERING_CORE_SLUGS = (
+    "come211-logic-proofs",
+    "come207-cpp-classes-raii",
+    "come218-linear-structures",
+    "come226-data-rep-isa",
+    "come361-processes-threads-scheduling",
+    "come342-sdlc-agile-requirements",
+)
 
 
 def _detail_url(course_id: str) -> str:
